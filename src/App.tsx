@@ -17,7 +17,7 @@ function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) =
                 <div className="bc-comprow" key={c.id}>
                     <button type="button" className={'bc-compbtn' + (c.id === props.compId ? ' bc-tab-on' : '')} onClick={() => props.onPick(c.id)}>
                         <span className="bc-list-name">{compLabel(c)}</span>
-                        {(!props.onToggle || !c.is_active) && <span className="bc-muted">{c.is_active ? 'Live' : new Date(c.created_at).toLocaleDateString()}</span>}
+                        {!props.onToggle && <span className="bc-muted">{c.is_active ? 'Live' : new Date(c.created_at).toLocaleDateString()}</span>}
                     </button>
                     {props.onToggle && <button type="button" className={'bc-livebtn' + (c.is_active ? ' bc-livebtn-on' : '') + (ask === c.id ? ' bc-ask' : '')} disabled={props.busy} onClick={() => { if (c.is_active && ask !== c.id) { setAsk(c.id); return; } setAsk(''); props.onToggle!(c); }} aria-label={(c.is_active ? 'End comp: ' : 'Set live: ') + compLabel(c)}>{c.is_active ? (ask === c.id ? 'Sure? End' : 'End comp') : 'Set live'}</button>}
                 </div>))}
