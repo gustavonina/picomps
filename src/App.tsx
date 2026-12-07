@@ -335,8 +335,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const picker = comps.length > 0 && (
         <div className="bc-card"><h3 className="bc-h">Comp</h3>
             <select className="bc-input" value={compId} onChange={(e) => { props.onPick(e.target.value); setConfirmClear(false); }} aria-label="Comp you are working on">
-                {comps.some((c) => c.is_active) && <optgroup label="Live">{comps.filter((c) => c.is_active).map((c) => <option key={c.id} value={c.id}>{compLabel(c)} · live</option>)}</optgroup>}
-                {comps.some((c) => !c.is_active) && <optgroup label="Past">{comps.filter((c) => !c.is_active).map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}</optgroup>}
+                {comps.some((c) => c.is_active) && <optgroup label="Live">{comps.filter((c) => c.is_active).slice().reverse().map((c) => <option key={c.id} value={c.id}>{compLabel(c)} · live</option>)}</optgroup>}
+                {comps.some((c) => !c.is_active) && <optgroup label="Past">{comps.filter((c) => !c.is_active).slice().reverse().map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}</optgroup>}
             </select>
         </div>);
     const subtabs = (
