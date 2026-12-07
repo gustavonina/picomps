@@ -220,3 +220,7 @@ select.bc-input { appearance: auto; }
 /* New comp: segmented choices same height as the inputs. */
 .bc-seg { display: flex; gap: 8px; }
 .bc-seg .bc-chip { flex: 1; min-height: 48px; border-radius: 12px; font-size: 16px; padding: 0 8px; }
+
+.bc-btn-end { background: #3a1a1f; border-color: #5a2a31; color: #ff8a93; font-weight: 700; }
+.bc-btn-end-ask { background: #c0303d; border-color: #c0303d; color: #fff; }
+.bc-btn-golive { background: #12301f; border-color: #1e4a30; color: #8fe5b4; font-weight: 700; }
