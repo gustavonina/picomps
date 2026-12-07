@@ -25,13 +25,14 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
     const cur = comps.find((c) => c.id === compId);
     const rows = computeRanking(athletes, results);
     const live = comps.filter((c) => c.is_active);
+    const pickTop = (id: string) => { props.onPick(id); window.scrollTo(0, 0); };
     return (
         <>
             <LiveHeader loadedAt={loadedAt} error={error} />
             {error && <Banner kind="error">{error}</Banner>}
             {live.length > 0 && (
-                <select className="bc-input" value={compId} onChange={(e) => props.onPick(e.target.value)} aria-label="Live comp">
-                    {cur && !cur.is_active && <option value={cur.id}>{compLabel(cur)} (past)</option>}
+                <select className="bc-input" value={cur && !cur.is_active ? '' : compId} onChange={(e) => pickTop(e.target.value)} aria-label="Live comp">
+                    {cur && !cur.is_active && <option value="" disabled>Choose a live comp</option>}
                     {live.map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}
                 </select>)}
             {cur && !cur.is_active && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
@@ -46,7 +47,7 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                     <span className="bc-muted">Points per boulder: top 25, zone 10, minus 0.1 per earlier attempt. Green = top, blue = zone.</span></div>
             )}
             {boulders.some((b) => !!b.image_path) && (<div className="bc-card"><h3 className="bc-h">Boulders</h3><BoulderPhotos boulders={boulders} images={props.images} /></div>)}
-            <CompList comps={comps.filter((c) => !c.is_active)} compId={compId} onPick={props.onPick} title="Past comps" />
+            <CompList comps={comps.filter((c) => !c.is_active)} compId={compId} onPick={pickTop} title="Past comps" />
         </>
     );
 }
