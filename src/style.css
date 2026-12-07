@@ -197,3 +197,12 @@ select.bc-input { appearance: auto; }
 .bc-livebtn-on { background: #3a1a1f; border-color: #5a2a31; color: #ff8a93; }
 .bc-livebtn-on { min-width: 96px; }
 .bc-livebtn-on.bc-ask { background: #c0303d; color: #fff; }
+
+/* Compact comp rows (Coach > Comps). */
+.bc-card:has(.bc-comprow) { gap: 6px; }
+.bc-comprow { margin-top: 0; gap: 6px; }
+.bc-comprow .bc-compbtn { margin-top: 0; padding: 6px 10px; min-height: 40px; border-radius: 10px; }
+.bc-comprow .bc-compbtn .bc-list-name { font-size: 14px; font-weight: 600; line-height: 1.25; }
+.bc-comprow .bc-compbtn .bc-muted { font-size: 12px; white-space: nowrap; }
+.bc-comprow .bc-livebtn { min-height: 40px; min-width: 76px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
+.bc-comprow .bc-livebtn-on { min-width: 84px; }
