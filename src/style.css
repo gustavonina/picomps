@@ -226,3 +226,5 @@ select.bc-input { appearance: auto; }
 .bc-btn-golive { background: #12301f; border-color: #1e4a30; color: #8fe5b4; font-weight: 700; }
 
 .bc-btn-end, .bc-btn-end-ask, .bc-btn-golive, .bc-livebtn, .bc-livebtn-on { border-color: transparent !important; }
+
+.bc-run .bc-athrow .bc-now { padding: 14px 0; }
