@@ -315,9 +315,9 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const toggleLive = () => void act(curComp && curComp.is_active ? 'Taken off the live view.' : 'Now live for everyone.', () => db.setLive(compId, !(curComp && curComp.is_active), pin));
     const duplicate = () => {
         if (!curComp) return;
-        setNName(curComp.name); setNCat(curComp.category); setNRound(''); setNCopy(curComp.id); setNWithAth(false);
+        setNName(curComp.name); setNCat(curComp.category); setNRound(curComp.round || ''); setNCopy(curComp.id); setNWithAth(true);
         setSub('comps');
-        setMsg({ kind: 'info', text: 'Change the category or round below, then create the copy.' });
+        setMsg({ kind: 'info', text: 'Everything is copied: name, category, round, athletes and boulders. Change anything you want below, then create the copy.' });
     };
     const removeComp = () => void act('Comp deleted.', async () => {
         const paths = boulders.map((b) => b.image_path).filter((x): x is string => !!x);
