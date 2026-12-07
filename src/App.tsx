@@ -181,7 +181,6 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
                             {live.map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}
                         </select>
                     ) : <span className="bc-muted bc-grow">No live comp right now.</span>}
-                    <button type="button" className="bc-clear" onClick={() => { setCode(null); setSelId(''); }}>Leave</button>
                 </div>
                 {cur && (data.compId === cur.id ? <RunTab data={data} auth={{ pin: code, judge: true }} /> : <Banner kind="info">Loading…</Banner>)}
             </>
