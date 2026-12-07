@@ -477,7 +477,7 @@ export function App() {
                 {tab === 'judge' && <JudgeTab data={data} onPick={setPick} />}
                 {tab === 'coach' && !unlocked && (
                     <div className="bc-card"><h3 className="bc-h">Coach code</h3>
-                        <input className="bc-input bc-jin" type="password" placeholder="••••" value={pin} onChange={(e) => setPin(e.target.value)}
+                        <input className="bc-input bc-jin" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="••••" value={pin} onChange={(e) => setPin(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') void unlock(); }} />
                         <button type="button" className="bc-btn bc-btn-primary" disabled={!pin} onClick={() => void unlock()}>Open coach tools</button>
                         {pinMsg && <Banner kind={pinMsg === 'Checking…' ? 'info' : 'error'}>{pinMsg}</Banner>}
