@@ -6,16 +6,19 @@ import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
 
-function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) => void; title?: string; action?: React.ReactNode }) {
+function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) => void; title?: string; action?: React.ReactNode; onToggle?: (c: Comp) => void; busy?: boolean }) {
     if (props.comps.length === 0) return null;
     const list = props.comps.slice().reverse();
     return (
         <div className="bc-card"><div className="bc-row bc-nowrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}><h3 className="bc-h">{props.title || 'Comps'} ({list.length})</h3>{props.action}</div>
             {list.map((c) => (
-                <button type="button" key={c.id} className={'bc-compbtn' + (c.id === props.compId ? ' bc-tab-on' : '')} onClick={() => props.onPick(c.id)}>
-                    <span className="bc-list-name">{compLabel(c)}</span>
-                    <span className="bc-muted">{c.is_active ? 'Live' : new Date(c.created_at).toLocaleDateString()}</span>
-                </button>))}
+                <div className="bc-comprow" key={c.id}>
+                    <button type="button" className={'bc-compbtn' + (c.id === props.compId ? ' bc-tab-on' : '')} onClick={() => props.onPick(c.id)}>
+                        <span className="bc-list-name">{compLabel(c)}</span>
+                        {(!props.onToggle || !c.is_active) && <span className="bc-muted">{c.is_active ? 'Live' : new Date(c.created_at).toLocaleDateString()}</span>}
+                    </button>
+                    {props.onToggle && <button type="button" className={'bc-livebtn' + (c.is_active ? ' bc-livebtn-on' : '')} disabled={props.busy} onClick={() => props.onToggle!(c)} aria-label={(c.is_active ? 'End comp: ' : 'Set live: ') + compLabel(c)}>{c.is_active ? 'End comp' : 'Set live'}</button>}
+                </div>))}
         </div>
     );
 }
@@ -306,6 +309,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         if (!eName.trim()) throw new Error('The name can not be empty.');
         await db.patch('comps', compId, { name: eName.trim(), category: eCat.trim(), round: eRound.trim() }, pin);
     });
+    const toggleComp = (c: Comp) => void act(c.is_active ? 'Comp ended, it left the live view.' : 'Now live for everyone.', () => db.setLive(c.id, !c.is_active, pin));
     const toggleLive = () => void act(curComp && curComp.is_active ? 'Taken off the live view.' : 'Now live for everyone.', () => db.setLive(compId, !(curComp && curComp.is_active), pin));
     const duplicate = () => {
         if (!curComp) return;
@@ -425,12 +429,12 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 <span className="bc-muted">Other live comps stay live. Nothing is deleted.</span>
             </div>
 
-            <CompList comps={comps.filter((c) => c.is_active)} title="Live comps" compId={compId} onPick={(id) => { props.onPick(id); setSub('setup'); }}
+            <CompList comps={comps.filter((c) => c.is_active)} title="Live comps" compId={compId} busy={busy} onToggle={toggleComp} onPick={(id) => { props.onPick(id); setSub('setup'); }}
                 action={<button type="button" className="bc-copybtn" aria-label="Copy judge codes" title="Copy judge codes" onClick={() => void copyCodes()}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg><span>Codes</span></button>} />
             {copyMsg && <Banner kind={copyText ? 'error' : 'ok'}>{copyMsg}</Banner>}
             {copyText && <textarea className="bc-textarea" readOnly value={copyText} onFocus={(e) => e.target.select()} />}
-            <CompList comps={comps.filter((c) => !c.is_active)} title="Past comps" compId={compId} onPick={(id) => { props.onPick(id); setSub('setup'); }} />
+            <CompList comps={comps.filter((c) => !c.is_active)} title="Past comps" compId={compId} busy={busy} onToggle={toggleComp} onPick={(id) => { props.onPick(id); setSub('setup'); }} />
             <div className="bc-card"><h3 className="bc-h">Connection</h3>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={test}>Test connection</button></div>
             </>)}
