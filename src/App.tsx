@@ -436,12 +436,18 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <CompFields cat={eCat} setCat={setECat} round={eRound} setRound={setERound} />
                     <div className="bc-row bc-nowrap bc-three">
                         <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={saveComp}>Save</button>
-                        <button type="button" className={'bc-btn ' + (curComp.is_active ? (askEnd ? 'bc-btn-end bc-btn-end-ask' : 'bc-btn-end') : 'bc-btn-golive')} disabled={busy} onClick={() => { if (curComp.is_active && !askEnd) { setAskEnd(true); return; } setAskEnd(false); toggleLive(); }}>{curComp.is_active ? (askEnd ? 'Sure? End' : 'End comp') : 'Set live'}</button>
                         <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={duplicate}>Duplicate</button>
                     </div>
-                    {!confirmClear ? <button type="button" className="bc-btn bc-btn-danger" onClick={() => setConfirmClear(true)}>Delete this comp</button> : (
-                        <div className="bc-row"><button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={removeComp}>Yes, delete comp and its results</button>
-                            <button type="button" className="bc-btn bc-btn-ghost" onClick={() => setConfirmClear(false)}>Cancel</button></div>)}
+                    {!confirmClear ? (
+                        <div className="bc-row bc-nowrap bc-three">
+                            <button type="button" className={'bc-btn ' + (curComp.is_active ? (askEnd ? 'bc-btn-end bc-btn-end-ask' : 'bc-btn-end') : 'bc-btn-golive')} disabled={busy} onClick={() => { if (curComp.is_active && !askEnd) { setAskEnd(true); return; } setAskEnd(false); toggleLive(); }}>{curComp.is_active ? (askEnd ? 'Sure? End' : 'End comp') : 'Set live'}</button>
+                            <button type="button" className="bc-btn bc-btn-danger" onClick={() => setConfirmClear(true)}>Delete this comp</button>
+                        </div>
+                    ) : (
+                        <div className="bc-row bc-nowrap bc-three">
+                            <button type="button" className="bc-btn bc-btn-ghost" onClick={() => setConfirmClear(false)}>Cancel</button>
+                            <button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={removeComp}>Yes, delete comp</button>
+                        </div>)}
                 </div>)}
 
             </>)}
