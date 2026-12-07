@@ -433,9 +433,9 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <input className="bc-input" placeholder="Name" value={eName} onChange={(e) => setEName(e.target.value)} />
                     <CompFields cat={eCat} setCat={setECat} round={eRound} setRound={setERound} />
                     <div className="bc-row bc-nowrap bc-three">
-                        <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={saveComp}>Save details</button>
-                        <button type="button" className="bc-btn bc-btn-ghost" disabled={busy} onClick={toggleLive}>{curComp.is_active ? 'Take off live' : 'Make live'}</button>
-                        <button type="button" className="bc-btn bc-btn-ghost" disabled={busy} onClick={duplicate}>Duplicate</button>
+                        <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={saveComp}>Save</button>
+                        <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={toggleLive}>{curComp.is_active ? 'End comp' : 'Make live'}</button>
+                        <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={duplicate}>Duplicate</button>
                     </div>
                     {!confirmClear ? <button type="button" className="bc-btn bc-btn-danger" onClick={() => setConfirmClear(true)}>Delete this comp</button> : (
                         <div className="bc-row"><button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={removeComp}>Yes, delete comp and its results</button>

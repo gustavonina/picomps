@@ -17,6 +17,7 @@ html, body, #root { margin: 0; min-height: 100%; background: #0e1014; color: #f1
 .bc-btn-primary { background: #4fd1a5; color: #06231a; }
 .bc-btn-secondary { background: #262b38; color: #f1f2f4; }
 .bc-btn-ghost { background: transparent; color: #9aa0ab; border-color: #2c3140; }
+.bc-btn-act { background: #2b3a5e; color: #d6e4ff; }
 .bc-btn-danger { background: #3a1a1f; color: #ff8a93; }
 .bc-chip { min-height: 36px; border-radius: 999px; border: 1px solid #2c3140; background: transparent; color: #cfd3db; padding: 0 14px; font: inherit; }
 .bc-banner { border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 20px; }
