@@ -1,0 +1,204 @@
+// Supabase REST access, types, ranking math, image helpers.
+export const SB = 'https://uqoccydllazmnehpgasg.supabase.co';
+const KEY = 'sb_publishable_KAR5EUyvbk7rZRCO1Y1l7Q_IQmf5IIV';
+const BUCKET = 'boulder-images';
+export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-simulator';
+
+export type Athlete = { id: string; name: string; order_index: number };
+export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
+export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number };
+export type Result = {
+    id?: string;
+    comp_id?: string;
+    athlete_id: string;
+    boulder_id: string;
+    zone: boolean;
+    top: boolean;
+    attempts_to_zone: number;
+    attempts_to_top: number;
+    updated_at?: string;
+};
+
+async function request(path: string, opts: { method?: string; body?: unknown; pin?: string; jpin?: string; prefer?: string } = {}) {
+    const headers: Record<string, string> = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (opts.pin) headers['x-coach-pin'] = opts.pin;
+    if (opts.jpin) headers['x-judge-pin'] = opts.jpin;
+    if (opts.prefer) headers['Prefer'] = opts.prefer;
+    let r: Response;
+    try {
+        r = await fetch(`${SB}/rest/v1/${path}`, {
+            method: opts.method || 'GET',
+            headers,
+            body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        });
+    } catch {
+        throw new Error('No connection. Check your internet and try again.');
+    }
+    if (!r.ok) {
+        let msg = 'Request failed (' + r.status + ').';
+        try {
+            const j = await r.json();
+            if (j && j.message) msg = String(j.message);
+        } catch { /* keep default */ }
+        if (r.status === 401 || r.status === 403) msg = 'Refused by the database: ' + msg + ' Check the edit code.';
+        throw new Error(msg);
+    }
+    const text = await r.text();
+    return text ? JSON.parse(text) : null;
+}
+
+const cf = (compId: string) => '&comp_id=eq.' + encodeURIComponent(compId);
+
+export const db = {
+    comps: () => request('comps?select=id,name,category,round,is_active,created_at,round_seconds&order=created_at.asc') as Promise<Comp[]>,
+    athletes: (compId: string) => request('athletes?select=id,name,order_index&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
+    boulders: (compId: string) => request('boulders?select=id,name,image_path,order_index&order=order_index.asc' + cf(compId)) as Promise<Boulder[]>,
+    results: (compId: string) => request('results?select=id,comp_id,athlete_id,boulder_id,zone,top,attempts_to_zone,attempts_to_top,updated_at' + cf(compId)) as Promise<Result[]>,
+    checkPin: (pin: string) => request('rpc/coach_ok', { method: 'POST', body: {}, pin }) as Promise<boolean>,
+    addAthletes: (compId: string, names: string[], startIndex: number, pin: string) =>
+        request('athletes', { method: 'POST', body: names.map((name, i) => ({ name, order_index: startIndex + i, comp_id: compId })), pin }),
+    addBoulder: (compId: string, name: string, imagePath: string | null, orderIndex: number, pin: string) =>
+        request('boulders', { method: 'POST', body: { name, image_path: imagePath, order_index: orderIndex, comp_id: compId }, pin, prefer: 'return=representation' }) as Promise<Boulder[]>,
+    patch: (table: string, id: string, body: unknown, pin: string) => request(`${table}?id=eq.${id}`, { method: 'PATCH', body, pin }),
+    remove: (table: string, id: string, pin: string) => request(`${table}?id=eq.${id}`, { method: 'DELETE', pin }),
+    createComp: (c: { name: string; category: string; round: string }, pin: string) =>
+        request('comps', { method: 'POST', body: { ...c, is_active: false }, pin, prefer: 'return=representation' }) as Promise<Comp[]>,
+    setLive: (id: string, on: boolean, pin: string) => request(`comps?id=eq.${id}`, { method: 'PATCH', body: { is_active: on }, pin }),
+    imageUsers: (path: string) => request('boulders?select=id&image_path=eq.' + encodeURIComponent(path)) as Promise<{ id: string }[]>,
+    deleteComp: async (id: string, pin: string) => {
+        await request('results?comp_id=eq.' + id, { method: 'DELETE', pin });
+        await request('boulders?comp_id=eq.' + id, { method: 'DELETE', pin });
+        await request('athletes?comp_id=eq.' + id, { method: 'DELETE', pin });
+        await request('comps?id=eq.' + id, { method: 'DELETE', pin });
+    },
+    saveResult: (r: Result, auth: { pin: string; judge: boolean }) =>
+        request('results?on_conflict=athlete_id,boulder_id', {
+            method: 'POST',
+            body: { ...r, updated_at: new Date().toISOString() },
+            pin: auth.judge ? undefined : auth.pin,
+            jpin: auth.judge ? auth.pin : undefined,
+            prefer: 'resolution=merge-duplicates',
+        }),
+    judgeOk: (compId: string, code: string) => request('rpc/judge_ok', { method: 'POST', body: { c: compId }, jpin: code }) as Promise<boolean>,
+    judgeComp: (code: string) => request('rpc/judge_comp', { method: 'POST', body: { code_in: code } }) as Promise<string | null>,
+    getJudgeCode: (compId: string, pin: string) => request('rpc/get_judge_code', { method: 'POST', body: { c: compId }, pin }) as Promise<string | null>,
+    setJudgeCode: (compId: string, code: string, pin: string) => request('rpc/set_judge_code', { method: 'POST', body: { c: compId, new_code: code }, pin }),
+};
+
+export function compLabel(c: Comp): string {
+    return [c.name, c.category, c.round].filter((s) => s && s.trim()).join(' · ');
+}
+
+export async function uploadImage(blob: Blob, pin: string): Promise<string> {
+    const path = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2)) + '.jpg';
+    let r: Response;
+    try {
+        r = await fetch(`${SB}/storage/v1/object/${BUCKET}/${path}`, {
+            method: 'POST',
+            headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-coach-pin': pin, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' },
+            body: blob,
+        });
+    } catch {
+        throw new Error('No connection. Photo was not uploaded.');
+    }
+    if (!r.ok) {
+        let msg = 'upload failed (' + r.status + ')';
+        try { const j = await r.json(); if (j && j.message) msg = String(j.message); } catch { /* keep */ }
+        throw new Error('Photo upload refused: ' + msg);
+    }
+    return path;
+}
+
+export async function deleteStored(path: string, pin: string): Promise<void> {
+    try {
+        await fetch(`${SB}/storage/v1/object/${BUCKET}/${path}`, {
+            method: 'DELETE',
+            headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-coach-pin': pin },
+        });
+    } catch { /* best effort */ }
+}
+
+export function fetchImageDataURL(path: string): Promise<string> {
+    return fetch(`${SB}/storage/v1/object/public/${BUCKET}/${path}`, { headers: { apikey: KEY } })
+        .then((r) => {
+            if (!r.ok) throw new Error('image ' + r.status);
+            return r.blob();
+        })
+        .then(
+            (blob) =>
+                new Promise<string>((res, rej) => {
+                    const fr = new FileReader();
+                    fr.onload = () => res(String(fr.result));
+                    fr.onerror = () => rej(new Error('read failed'));
+                    fr.readAsDataURL(blob);
+                }),
+        );
+}
+
+export function resizeImage(file: File): Promise<Blob> {
+    return new Promise((res, rej) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            const max = 1280;
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.width * scale));
+            c.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = c.getContext('2d');
+            if (!ctx) { rej(new Error('Canvas unavailable')); return; }
+            ctx.drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url);
+            c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that photo'))), 'image/jpeg', 0.82);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('That file is not a photo')); };
+        img.src = url;
+    });
+}
+
+export type RankRow = { athlete: Athlete; points: number; tops: number; zones: number; attTop: number; attZone: number; rank: number };
+
+// World Climbing boulder scoring (Event Regulations Annex C 5.1): top 25, zone 10, minus 0.1 per
+// earlier attempt, best of the two, never below 0. Works in tenths to avoid rounding errors.
+export function boulderTenths(r: Result | undefined): number {
+    if (!r) return 0;
+    const top = r.top ? 250 - Math.max(0, r.attempts_to_top - 1) : 0;
+    const zoneAtt = r.zone ? r.attempts_to_zone : r.top ? r.attempts_to_top : 0;
+    const zone = r.zone || r.top ? 100 - Math.max(0, zoneAtt - 1) : 0;
+    return Math.max(0, top, zone);
+}
+
+export function computeRanking(athletes: Athlete[], results: Result[]): RankRow[] {
+    const rows = athletes.map((athlete) => {
+        let tenths = 0, tops = 0, zones = 0, attTop = 0, attZone = 0;
+        for (const r of results) {
+            if (r.athlete_id !== athlete.id) continue;
+            tenths += boulderTenths(r);
+            if (r.top) { tops++; attTop += r.attempts_to_top; }
+            if (r.zone || r.top) { zones++; attZone += r.zone ? r.attempts_to_zone : r.attempts_to_top; }
+        }
+        return { athlete, points: tenths / 10, tenths, tops, zones, attTop, attZone, rank: 0 };
+    });
+    // Ties: fewer attempts on tops, then fewer attempts to zones (countback to a previous round is not applied yet).
+    rows.sort((x, y) => y.tenths - x.tenths || x.attTop - y.attTop || x.attZone - y.attZone || x.athlete.order_index - y.athlete.order_index);
+    let rank = 0;
+    let prev = '';
+    rows.forEach((r, i) => {
+        const key = `${r.tenths}|${r.attTop}|${r.attZone}`;
+        if (key !== prev) rank = i + 1;
+        prev = key;
+        r.rank = rank;
+    });
+    return rows;
+}
+
+export function cellText(r: Result | undefined): string {
+    if (!r || (!r.zone && !r.top)) return '·';
+    return (boulderTenths(r) / 10).toFixed(1);
+}
+
+export function fmtClock(totalSeconds: number): string {
+    const s = Math.max(0, Math.ceil(totalSeconds));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
