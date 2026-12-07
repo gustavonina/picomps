@@ -195,3 +195,5 @@ select.bc-input { appearance: auto; }
 .bc-livebtn:disabled { opacity: .5; }
 .bc-livebtn { background: #12301f; border-color: #1e4a30; color: #8fe5b4; }
 .bc-livebtn-on { background: #3a1a1f; border-color: #5a2a31; color: #ff8a93; }
+.bc-livebtn-on { min-width: 96px; }
+.bc-livebtn-on.bc-ask { background: #c0303d; color: #fff; }

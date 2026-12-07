@@ -7,6 +7,8 @@ import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
 
 function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) => void; title?: string; action?: React.ReactNode; onToggle?: (c: Comp) => void; busy?: boolean }) {
+    const [ask, setAsk] = useState('');
+    React.useEffect(() => { if (!ask) return; const t = setTimeout(() => setAsk(''), 5000); return () => clearTimeout(t); }, [ask]);
     if (props.comps.length === 0) return null;
     const list = props.comps.slice().reverse();
     return (
@@ -17,7 +19,7 @@ function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) =
                         <span className="bc-list-name">{compLabel(c)}</span>
                         {(!props.onToggle || !c.is_active) && <span className="bc-muted">{c.is_active ? 'Live' : new Date(c.created_at).toLocaleDateString()}</span>}
                     </button>
-                    {props.onToggle && <button type="button" className={'bc-livebtn' + (c.is_active ? ' bc-livebtn-on' : '')} disabled={props.busy} onClick={() => props.onToggle!(c)} aria-label={(c.is_active ? 'End comp: ' : 'Set live: ') + compLabel(c)}>{c.is_active ? 'End comp' : 'Set live'}</button>}
+                    {props.onToggle && <button type="button" className={'bc-livebtn' + (c.is_active ? ' bc-livebtn-on' : '') + (ask === c.id ? ' bc-ask' : '')} disabled={props.busy} onClick={() => { if (c.is_active && ask !== c.id) { setAsk(c.id); return; } setAsk(''); props.onToggle!(c); }} aria-label={(c.is_active ? 'End comp: ' : 'Set live: ') + compLabel(c)}>{c.is_active ? (ask === c.id ? 'Sure? End' : 'End comp') : 'Set live'}</button>}
                 </div>))}
         </div>
     );
