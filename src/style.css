@@ -215,3 +215,7 @@ select.bc-input { appearance: auto; }
 .bc-comprow .bc-livebtn { min-height: 48px; border-radius: 12px; font-size: 14px; }
 .bc-card:has(.bc-comprow) { gap: 12px; }
 .bc-comprow .bc-livebtn, .bc-comprow .bc-livebtn-on { min-width: 92px; }
+
+/* New comp: segmented choices same height as the inputs. */
+.bc-seg { display: flex; gap: 8px; }
+.bc-seg .bc-chip { flex: 1; min-height: 48px; border-radius: 12px; font-size: 16px; padding: 0 8px; }

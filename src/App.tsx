@@ -299,6 +299,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const createComp = () => void act('Comp created and live.', async () => {
         const name = nName.trim();
         if (!name) throw new Error('Give the comp a name.');
+        if (!/^U1[1-9] (M|F|Mixed)$/.test(nCat)) throw new Error('Pick an age category and a gender.');
+        if (!nRound) throw new Error('Pick a round.');
         const made = await db.createComp({ name, category: nCat.trim(), round: nRound.trim() }, pin);
         const id = made && made[0] ? made[0].id : '';
         if (!id) throw new Error('The comp was not created.');
@@ -427,14 +429,22 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             {sub === 'comps' && (<>
             <div className="bc-card"><h3 className="bc-h">New comp</h3>
                 <input className="bc-input" placeholder="Name, e.g. Spring cup" value={nName} onChange={(e) => setNName(e.target.value)} />
-                <input className="bc-input" placeholder="Category, e.g. U14 Girls (optional)" value={nCat} onChange={(e) => setNCat(e.target.value)} />
-                <input className="bc-input" placeholder="Round, e.g. Round A (optional)" value={nRound} onChange={(e) => setNRound(e.target.value)} />
+                <select className="bc-input" value={nCat.split(' ')[0]} onChange={(e) => setNCat((e.target.value + ' ' + (nCat.split(' ')[1] || '')).trim())} aria-label="Age category">
+                    <option value="" disabled>Age category</option>
+                    {['U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18', 'U19'].map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+                <div className="bc-seg" role="group" aria-label="Gender">
+                    {['M', 'F', 'Mixed'].map((g) => <button type="button" key={g} className={'bc-chip' + (nCat.split(' ')[1] === g ? ' bc-chip-on' : '')} aria-pressed={nCat.split(' ')[1] === g} onClick={() => setNCat((nCat.split(' ')[0] + ' ' + g).trim())}>{g}</button>)}
+                </div>
+                <div className="bc-seg" role="group" aria-label="Round">
+                    {['Quali', 'Semi', 'Final'].map((r) => <button type="button" key={r} className={'bc-chip' + (nRound === r ? ' bc-chip-on' : '')} aria-pressed={nRound === r} onClick={() => setNRound(r)}>{r}</button>)}
+                </div>
                 <select className="bc-input" value={nCopy} onChange={(e) => setNCopy(e.target.value)} aria-label="Copy boulders from">
                     <option value="">Start empty</option>
                     {comps.slice().reverse().map((c) => <option key={c.id} value={c.id}>Copy from: {compLabel(c)}</option>)}
                 </select>
                 {nCopy && <label className="bc-muted bc-check"><input type="checkbox" checked={nWithAth} onChange={(e) => setNWithAth(e.target.checked)} /> Copy the athletes too (boulders are always copied)</label>}
-                <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nName.trim()} onClick={createComp}>Create comp and set live</button>
+                <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nName.trim() || !/^U1[1-9] (M|F|Mixed)$/.test(nCat) || !nRound} onClick={createComp}>Create comp and set live</button>
                 <span className="bc-muted">Other live comps stay live. Nothing is deleted.</span>
             </div>
 
