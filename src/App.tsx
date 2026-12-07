@@ -206,6 +206,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [names, setNames] = useState('');
     const [busy, setBusy] = useState(false);
     const [confirmClear, setConfirmClear] = useState(false);
+    const [askEnd, setAskEnd] = useState(false);
     const [sub, setSub] = useState<'setup' | 'comps'>('setup');
     const [nWithAth, setNWithAth] = useState(true);
     const [jCode, setJCode] = useState<string | null>(null);
@@ -362,7 +363,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
 
     const picker = comps.length > 0 && (
         <div className="bc-card"><h3 className="bc-h">Comp</h3>
-            <select className="bc-input" value={compId} onChange={(e) => { props.onPick(e.target.value); setConfirmClear(false); }} aria-label="Comp you are working on">
+            <select className="bc-input" value={compId} onChange={(e) => { props.onPick(e.target.value); setConfirmClear(false); setAskEnd(false); }} aria-label="Comp you are working on">
                 {comps.some((c) => c.is_active) && <optgroup label="Live">{comps.filter((c) => c.is_active).slice().reverse().map((c) => <option key={c.id} value={c.id}>{compLabel(c)} · live</option>)}</optgroup>}
                 {comps.some((c) => !c.is_active) && <optgroup label="Past">{comps.filter((c) => !c.is_active).slice().reverse().map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}</optgroup>}
             </select>
@@ -434,7 +435,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <CompFields cat={eCat} setCat={setECat} round={eRound} setRound={setERound} />
                     <div className="bc-row bc-nowrap bc-three">
                         <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={saveComp}>Save</button>
-                        <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={toggleLive}>{curComp.is_active ? 'End comp' : 'Make live'}</button>
+                        <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={() => { if (curComp.is_active && !askEnd) { setAskEnd(true); return; } setAskEnd(false); toggleLive(); }}>{curComp.is_active ? (askEnd ? 'Sure? End' : 'End comp') : 'Make live'}</button>
                         <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={duplicate}>Duplicate</button>
                     </div>
                     {!confirmClear ? <button type="button" className="bc-btn bc-btn-danger" onClick={() => setConfirmClear(true)}>Delete this comp</button> : (
