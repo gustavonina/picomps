@@ -6,8 +6,8 @@ import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
 
-const AGES = ['U11', 'U12', 'U13', 'U14', 'U15', 'U16', 'U17', 'U18', 'U19', 'Open'];
-const CAT_RE = /^(U1[1-9]|Open) (M|F|Mixed)$/;
+const AGES = ['U11', 'U13', 'U15', 'U17', 'U19', '15+', 'Open'];
+const CAT_RE = /^(U11|U13|U15|U17|U19|15\+|Open) (M|F|Mixed)$/;
 const roundSeconds = (r: string) => (r === 'Semi' ? 300 : 240);
 function CompFields(props: { cat: string; setCat: (v: string) => void; round: string; setRound: (v: string) => void }) {
     const [age, gender] = props.cat.split(' ');
