@@ -227,4 +227,6 @@ select.bc-input { appearance: auto; }
 
 .bc-btn-end, .bc-btn-end-ask, .bc-btn-golive, .bc-livebtn, .bc-livebtn-on { border-color: transparent !important; }
 
-.bc-run .bc-athrow .bc-now { padding: 14px 0; }
+
+.bc-run .bc-athrow .bc-now { display: flex; flex-direction: column; justify-content: center; min-height: 112px; padding: 8px 0; min-width: 0; }
+.bc-run .bc-athrow .bc-now b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
