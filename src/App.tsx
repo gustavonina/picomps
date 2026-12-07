@@ -188,7 +188,7 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
     }
     return (
         <div className="bc-card"><h3 className="bc-h">Judge code</h3>
-            <input className="bc-input bc-jin" type="password" inputMode="numeric" maxLength={4} placeholder="••••" value={input} onChange={(e) => setInput(e.target.value.replace(/\D/g, '').slice(0, 4))} onKeyDown={(e) => { if (e.key === 'Enter' && input.length === 4) void enter(); }} />
+            <input className="bc-input bc-jin" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={4} placeholder="••••" value={input} onChange={(e) => setInput(e.target.value.replace(/\D/g, '').slice(0, 4))} onKeyDown={(e) => { if (e.key === 'Enter' && input.length === 4) void enter(); }} />
             <button type="button" className="bc-btn bc-btn-primary" disabled={busy || input.length !== 4} onClick={() => void enter()}>Open judge console</button>
             {msg && <Banner kind="error">{msg}</Banner>}
             <span className="bc-muted">Kept in memory only. You enter it again after a reload.</span></div>
