@@ -156,27 +156,35 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
 
 function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: string) => void }) {
     const { data } = props;
-    const [found, setFound] = useState<{ id: string; code: string } | null>(null);
+    const [code, setCode] = useState<string | null>(null);
+    const [selId, setSelId] = useState('');
     const [input, setInput] = useState('');
     const [msg, setMsg] = useState('');
     const [busy, setBusy] = useState(false);
+    const live = data.comps.filter((c) => c.is_active).slice().reverse();
+    const cur = live.find((c) => c.id === selId) || live[0];
+    const curId = cur ? cur.id : '';
+    React.useEffect(() => { if (code !== null && curId) props.onPick(curId); }, [code, curId]); // eslint-disable-line react-hooks/exhaustive-deps
     const enter = async () => {
         setBusy(true); setMsg('');
         try {
-            const id = await db.judgeComp(input);
-            if (id) { props.onPick(id); setFound({ id, code: input }); setInput(''); } else setMsg('No live comp has that code.');
+            const ok = await db.judgeCodeOk(input);
+            if (ok) { setCode(input); setInput(''); } else setMsg('Wrong judge code.');
         } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
         setBusy(false);
     };
-    if (found) {
-        const cur = data.comps.find((c) => c.id === found.id);
+    if (code !== null) {
         return (
             <>
-                <div className="bc-row bc-nowrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="bc-muted">{cur ? compLabel(cur) : ''}</span>
-                    <button type="button" className="bc-clear" onClick={() => setFound(null)}>Leave</button>
+                <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
+                    {live.length > 0 ? (
+                        <select className="bc-input bc-grow" value={curId} onChange={(e) => setSelId(e.target.value)} aria-label="Live comp to judge">
+                            {live.map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}
+                        </select>
+                    ) : <span className="bc-muted bc-grow">No live comp right now.</span>}
+                    <button type="button" className="bc-clear" onClick={() => { setCode(null); setSelId(''); }}>Leave</button>
                 </div>
-                {data.compId === found.id ? <RunTab data={data} auth={{ pin: found.code, judge: true }} /> : <Banner kind="info">Loading…</Banner>}
+                {cur && (data.compId === cur.id ? <RunTab data={data} auth={{ pin: code, judge: true }} /> : <Banner kind="info">Loading…</Banner>)}
             </>
         );
     }
@@ -212,41 +220,11 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [nWithAth, setNWithAth] = useState(true);
     const [jCode, setJCode] = useState<string | null>(null);
     const [jNew, setJNew] = useState('');
-    const [copyMsg, setCopyMsg] = useState('');
-    const [copyText, setCopyText] = useState('');
-    const copyCodes = async () => {
-        setCopyMsg(''); setCopyText('');
-        try {
-            const live = comps.filter((c) => c.is_active);
-            if (!live.length) { setCopyMsg('No live comps.'); return; }
-            const lines: string[] = [];
-            for (const c of live) {
-                const code = await db.getJudgeCode(c.id, pin);
-                lines.push([c.name, c.category, c.round].filter((x) => x && x.trim()).join(' ').toUpperCase() + ' ' + (code || '----'));
-            }
-            const text = lines.join('\n');
-            let ok = false;
-            try { await navigator.clipboard.writeText(text); ok = true; } catch { /* try fallback */ }
-            if (!ok) {
-                try {
-                    const ta = document.createElement('textarea');
-                    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-                    document.body.appendChild(ta); ta.focus(); ta.select();
-                    ok = document.execCommand('copy');
-                    document.body.removeChild(ta);
-                } catch { /* show text instead */ }
-            }
-            if (ok) setCopyMsg('Copied ' + lines.length + ' judge code' + (lines.length === 1 ? '' : 's') + '.');
-            else { setCopyText(text); setCopyMsg('Could not copy automatically. Select the text below.'); }
-        } catch (e) { setCopyMsg(e instanceof Error ? e.message : String(e)); }
-    };
     React.useEffect(() => {
-        setJCode(null);
-        if (!compId) return;
         let dead = false;
-        db.getJudgeCode(compId, pin).then((c) => { if (!dead) setJCode(c || ''); }).catch(() => { if (!dead) setJCode(''); });
+        db.getJudgeCode(pin).then((c) => { if (!dead) setJCode(c || ''); }).catch(() => { if (!dead) setJCode(''); });
         return () => { dead = true; };
-    }, [compId, pin]);
+    }, [pin]);
 
     const act = async (label: string, fn: () => Promise<unknown>) => {
         setBusy(true);
@@ -417,18 +395,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={() => addBoulders(boulders.length === 0 ? 4 : 1)}>{boulders.length === 0 ? '+ Add 4 boulders' : '+ Add boulder'}</button>
             </div>
 
-            {curComp && (<>
-                <div className="bc-card"><h3 className="bc-h">Judge code</h3>
-                    <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? 'Current code for this comp:' : 'No code yet. Judges can not use this comp until you set one.'}</span>
-                    {jCode && <div className="bc-jcode">{jCode}</div>}
-                    <div className="bc-row">
-                        <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-                        <button type="button" className="bc-btn bc-btn-primary" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setJudgeCode(compId, jNew, pin); setJCode(jNew); setJNew(''); })}>Save code</button>
-                    </div>
-                    <span className="bc-muted">Made automatically for every comp. You can change it, each comp needs a different code. Changing it locks out the old one.</span>
-                </div>
-            </>)}
-
             {curComp && (
                 <div className="bc-card"><h3 className="bc-h">This comp</h3>
                     <span className="bc-muted">Editing: {compLabel(curComp)}{curComp.is_active ? ' (live)' : ''}</span>
@@ -465,11 +431,18 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 <span className="bc-muted">Other live comps stay live. Nothing is deleted.</span>
             </div>
 
+            <div className="bc-card"><h3 className="bc-h">Judge code</h3>
+                <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? 'One code for all judges and all live comps:' : 'No code yet. Judges can not get in until you set one.'}</span>
+                {jCode && <div className="bc-jcode">{jCode}</div>}
+                <div className="bc-row">
+                    <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                    <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setJudgeCode(jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
+                </div>
+                <span className="bc-muted">Judges enter this once, then pick the live comp to judge. Changing it locks out the old code.</span>
+            </div>
+
             <CompList comps={comps.filter((c) => c.is_active)} title="Live comps" compId={compId} busy={busy} onToggle={toggleComp} onPick={(id) => { props.onPick(id); setSub('setup'); }}
-                action={<button type="button" className="bc-copybtn" aria-label="Copy judge codes" title="Copy judge codes" onClick={() => void copyCodes()}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg><span>Codes</span></button>} />
-            {copyMsg && <Banner kind={copyText ? 'error' : 'ok'}>{copyMsg}</Banner>}
-            {copyText && <textarea className="bc-textarea" readOnly value={copyText} onFocus={(e) => e.target.select()} />}
+                />
             <CompList comps={comps.filter((c) => !c.is_active)} title="Past comps" compId={compId} busy={busy} onToggle={toggleComp} onPick={(id) => { props.onPick(id); setSub('setup'); }} />
             <div className="bc-card"><h3 className="bc-h">Connection</h3>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={test}>Test connection</button></div>

@@ -80,10 +80,9 @@ export const db = {
             jpin: auth.judge ? auth.pin : undefined,
             prefer: 'resolution=merge-duplicates',
         }),
-    judgeOk: (compId: string, code: string) => request('rpc/judge_ok', { method: 'POST', body: { c: compId }, jpin: code }) as Promise<boolean>,
-    judgeComp: (code: string) => request('rpc/judge_comp', { method: 'POST', body: { code_in: code } }) as Promise<string | null>,
-    getJudgeCode: (compId: string, pin: string) => request('rpc/get_judge_code', { method: 'POST', body: { c: compId }, pin }) as Promise<string | null>,
-    setJudgeCode: (compId: string, code: string, pin: string) => request('rpc/set_judge_code', { method: 'POST', body: { c: compId, new_code: code }, pin }),
+    judgeCodeOk: (code: string) => request('rpc/judge_code_ok', { method: 'POST', body: { code_in: code } }) as Promise<boolean>,
+    getJudgeCode: (pin: string) => request('rpc/get_global_judge_code', { method: 'POST', body: {}, pin }) as Promise<string | null>,
+    setJudgeCode: (code: string, pin: string) => request('rpc/set_global_judge_code', { method: 'POST', body: { new_code: code }, pin }),
 };
 
 export function compLabel(c: Comp): string {
