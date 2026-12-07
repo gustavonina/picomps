@@ -51,7 +51,7 @@ export function ResultsGrid(props: {
             <div className="bc-grid" style={{ gridTemplateColumns: 'minmax(64px, 1.4fr) repeat(' + props.boulders.length + ', minmax(0, 1fr))' }}>
                 <span className="bc-gc bc-ghead" />
                 {props.boulders.map((b, i) => <span className="bc-gc bc-ghead bc-gbn" key={b.id} title={(b.name || '').trim() || 'B' + (i + 1)}>{(b.name || '').trim() || 'B' + (i + 1)}</span>)}
-                {props.athletes.map((a) => (
+                {props.athletes.slice().sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' })).map((a) => (
                     <React.Fragment key={a.id}>
                         <span className="bc-gc bc-gname" title={a.name}>{shortName(a.name)}</span>
                         {props.boulders.map((b) => {
