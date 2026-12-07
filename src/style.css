@@ -234,3 +234,5 @@ select.bc-input { appearance: auto; }
 .bc-run .bc-attrow { align-items: stretch; }
 .bc-run .bc-attrow .bc-step { height: auto; min-height: 72px; }
 .bc-run .bc-attrow .bc-attn { align-self: center; }
+
+.bc-gbn { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.15; align-self: end; }
