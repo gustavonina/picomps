@@ -62,7 +62,7 @@ export const db = {
         request('boulders', { method: 'POST', body: { name, image_path: imagePath, order_index: orderIndex, comp_id: compId }, pin, prefer: 'return=representation' }) as Promise<Boulder[]>,
     patch: (table: string, id: string, body: unknown, pin: string) => request(`${table}?id=eq.${id}`, { method: 'PATCH', body, pin }),
     remove: (table: string, id: string, pin: string) => request(`${table}?id=eq.${id}`, { method: 'DELETE', pin }),
-    createComp: (c: { name: string; category: string; round: string }, pin: string) =>
+    createComp: (c: { name: string; category: string; round: string; round_seconds: number }, pin: string) =>
         request('comps', { method: 'POST', body: { ...c, is_active: false }, pin, prefer: 'return=representation' }) as Promise<Comp[]>,
     setLive: (id: string, on: boolean, pin: string) => request(`comps?id=eq.${id}`, { method: 'PATCH', body: { is_active: on }, pin }),
     imageUsers: (path: string) => request('boulders?select=id&image_path=eq.' + encodeURIComponent(path)) as Promise<{ id: string }[]>,
