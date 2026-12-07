@@ -52,7 +52,13 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                     <span className="bc-muted">Points per boulder: top 25, zone 10, minus 0.1 per earlier attempt. Green = top, blue = zone.</span></div>
             )}
             {boulders.some((b) => !!b.image_path) && (<div className="bc-card"><h3 className="bc-h">Boulders</h3><BoulderPhotos boulders={boulders} images={props.images} /></div>)}
-            <CompList comps={comps.filter((c) => !c.is_active)} compId={compId} onPick={pickTop} title="Past comps" />
+            {comps.some((c) => !c.is_active) && (
+                <div className="bc-card"><h3 className="bc-h">Past comps ({comps.filter((c) => !c.is_active).length})</h3>
+                    <select className="bc-input" value={cur && !cur.is_active ? cur.id : ''} onChange={(e) => { if (e.target.value) pickTop(e.target.value); }} aria-label="Past comp">
+                        <option value="" disabled>Choose a past comp</option>
+                        {comps.filter((c) => !c.is_active).slice().reverse().map((c) => <option key={c.id} value={c.id}>{compLabel(c)} · {new Date(c.created_at).toLocaleDateString()}</option>)}
+                    </select>
+                </div>)}
         </>
     );
 }
