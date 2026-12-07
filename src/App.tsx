@@ -69,8 +69,7 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
             )}
             {athletes.length > 0 && boulders.length > 0 && (
                 <div className="bc-card"><h3 className="bc-h">Boulder by boulder</h3>
-                    <ResultsGrid athletes={athletes} boulders={boulders} results={results} />
-                    <span className="bc-muted">Points per boulder: top 25, zone 10, minus 0.1 per earlier attempt. Green = top, blue = zone.</span></div>
+                    <ResultsGrid athletes={athletes} boulders={boulders} results={results} /></div>
             )}
             {boulders.some((b) => !!b.image_path) && (<div className="bc-card"><h3 className="bc-h">Boulders</h3><BoulderPhotos boulders={boulders} images={props.images} /></div>)}
             {comps.some((c) => !c.is_active) && (
