@@ -89,38 +89,48 @@ export function useImages(boulders: Boulder[]): Record<string, string> {
     return urls;
 }
 
+type Tone = { f: number; d: number; at: number; vol?: number };
+
 export function useBeep() {
     const ctxRef = useRef<AudioContext | null>(null);
-    return useCallback((times: number) => {
+    return useCallback((tones: Tone[]) => {
         try {
             const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             if (!Ctor) return;
             if (!ctxRef.current) ctxRef.current = new Ctor();
             const ctx = ctxRef.current;
             if (ctx.state === 'suspended') void ctx.resume();
-            for (let i = 0; i < times; i++) {
+            for (const tn of tones) {
                 const o = ctx.createOscillator();
                 const g = ctx.createGain();
-                o.frequency.value = 880;
-                o.type = 'sine';
-                const t0 = ctx.currentTime + i * 0.22;
+                o.frequency.value = tn.f;
+                o.type = 'square';
+                const t0 = ctx.currentTime + tn.at;
+                const vol = tn.vol ?? 0.25;
                 g.gain.setValueAtTime(0.0001, t0);
-                g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
-                g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+                g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+                g.gain.setValueAtTime(vol, t0 + tn.d - 0.04);
+                g.gain.exponentialRampToValueAtTime(0.0001, t0 + tn.d);
                 o.connect(g);
                 g.connect(ctx.destination);
                 o.start(t0);
-                o.stop(t0 + 0.2);
+                o.stop(t0 + tn.d + 0.02);
             }
         } catch { /* sound is optional */ }
     }, []);
 }
 
-export function useTimer(beep: (times: number) => void) {
+const BEEP_START: Tone[] = [{ f: 880, d: 0.4, at: 0 }];
+const BEEP_MINUTE: Tone[] = [{ f: 1175, d: 0.25, at: 0 }, { f: 1175, d: 0.25, at: 0.35 }];
+const BEEP_TICK: Tone[] = [{ f: 988, d: 0.15, at: 0 }];
+const BEEP_END: Tone[] = [{ f: 1480, d: 1.0, at: 0, vol: 0.35 }];
+
+export function useTimer(beep: (tones: Tone[]) => void) {
     const [duration, setDuration] = useState(240);
     const [endAt, setEndAt] = useState<number | null>(null);
     const [left, setLeft] = useState(240);
     const warned = useRef(false);
+    const lastTick = useRef(999);
 
     useEffect(() => {
         if (endAt === null) return;
@@ -129,22 +139,26 @@ export function useTimer(beep: (times: number) => void) {
             if (remain <= 0) {
                 setLeft(0);
                 setEndAt(null);
-                beep(3);
+                beep(BEEP_END);
             } else {
                 setLeft(remain);
-                if (remain <= 60 && !warned.current) {
-                    warned.current = true;
-                    beep(2);
+                const c = Math.ceil(remain);
+                if (c !== lastTick.current) {
+                    lastTick.current = c;
+                    if (c <= 5) beep(BEEP_TICK);
+                    else if (c <= 60 && !warned.current) { warned.current = true; beep(BEEP_MINUTE); }
                 }
+                if (remain <= 60) warned.current = true;
             }
-        }, 200);
+        }, 100);
         return () => clearInterval(t);
     }, [endAt, beep]);
 
     const start = useCallback(() => {
         warned.current = left <= 60 ? true : false;
+        lastTick.current = Math.ceil(left);
         setEndAt(Date.now() + left * 1000);
-        beep(1);
+        beep(BEEP_START);
     }, [left, beep]);
     const pause = useCallback(() => setEndAt(null), []);
     const reset = useCallback((secs?: number) => {
