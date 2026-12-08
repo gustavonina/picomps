@@ -94,7 +94,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const [att, setAtt] = useState<Record<string, number>>({});
     const beep = useBeep();
     const timer = useTimer(beep);
-    const [showTimer, setShowTimer] = useState(true);
+    const [showTimer, setShowTimer] = useState<boolean | null>(null);
     React.useEffect(() => { let dead = false; const go = () => { void db.getShowTimer().then((v) => { if (!dead) setShowTimer(v); }); }; go(); const t = setInterval(go, 3000); return () => { dead = true; clearInterval(t); }; }, []);
     const secs = curComp ? curComp.round_seconds : 240;
     React.useEffect(() => { timer.reset(secs); setSelA(0); setSelB(0); }, [compId, secs]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -134,7 +134,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                             <div className="bc-now"><b>{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
                             <button type="button" className="bc-mini" onClick={() => { setSelA(Math.min(athletes.length - 1, selA + 1)); timer.reset(); }} aria-label="Next athlete">›</button>
                         </div>
-                        {showTimer && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
+                        {showTimer === true && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
                         <div className="bc-attrow">
                             <button type="button" className="bc-step" disabled={count <= 0} onClick={() => setCount(count - 1)} aria-label="Remove an attempt">−</button>
                             <span className="bc-attn">{count}</span>
