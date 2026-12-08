@@ -236,3 +236,14 @@ select.bc-input { appearance: auto; }
 .bc-run .bc-attrow .bc-attn { align-self: center; }
 
 .bc-gbn { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.15; align-self: end; }
+
+/* Judge console: minus centered under Zone, + Attempt starts at Top's left edge (box kept) */
+.bc-run .bc-attrow { display: grid; grid-template-columns: calc(25% - 30.5px) 56px 1fr calc(50% - 4px); gap: 0; align-items: stretch; padding: 8px 0; }
+.bc-run .bc-attrow .bc-step { grid-column: 2; width: 56px; }
+.bc-run .bc-attrow .bc-attn { grid-column: 3; min-width: 0; text-align: center; align-self: center; }
+.bc-run .bc-attrow .bc-attbtn { grid-column: 4; margin-right: 8px; width: auto; }
+/* Minus runs from the box's left gap to the middle line of Zone */
+.bc-run .bc-attrow { grid-template-columns: calc(25% - 2.5px) 1fr calc(50% - 4px); }
+.bc-run .bc-attrow .bc-step { grid-column: 1; width: auto; margin-left: 8px; }
+.bc-run .bc-attrow .bc-attn { grid-column: 2; }
+.bc-run .bc-attrow .bc-attbtn { grid-column: 3; }

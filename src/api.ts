@@ -82,6 +82,8 @@ export const db = {
         }),
     judgeCodeOk: (code: string) => request('rpc/judge_code_ok', { method: 'POST', body: { code_in: code } }) as Promise<boolean>,
     getJudgeCode: (pin: string) => request('rpc/get_global_judge_code', { method: 'POST', body: {}, pin }) as Promise<string | null>,
+    getShowTimer: () => request('app_settings?select=value&key=eq.show_judge_timer').then((r) => !(Array.isArray(r) && r[0] && r[0].value === 'false')).catch(() => true) as Promise<boolean>,
+    setShowTimer: (show: boolean, pin: string) => request('rpc/set_judge_timer', { method: 'POST', body: { show }, pin }),
     setJudgeCode: (code: string, pin: string) => request('rpc/set_global_judge_code', { method: 'POST', body: { new_code: code }, pin }),
 };
 

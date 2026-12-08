@@ -94,6 +94,8 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const [att, setAtt] = useState<Record<string, number>>({});
     const beep = useBeep();
     const timer = useTimer(beep);
+    const [showTimer, setShowTimer] = useState(true);
+    React.useEffect(() => { let dead = false; const go = () => { void db.getShowTimer().then((v) => { if (!dead) setShowTimer(v); }); }; go(); const t = setInterval(go, 3000); return () => { dead = true; clearInterval(t); }; }, []);
     const secs = curComp ? curComp.round_seconds : 240;
     React.useEffect(() => { timer.reset(secs); setSelA(0); setSelB(0); }, [compId, secs]); // eslint-disable-line react-hooks/exhaustive-deps
     const act = async (label: string, fn: () => Promise<unknown>) => {
@@ -132,7 +134,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                             <div className="bc-now"><b>{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
                             <button type="button" className="bc-mini" onClick={() => { setSelA(Math.min(athletes.length - 1, selA + 1)); timer.reset(); }} aria-label="Next athlete">›</button>
                         </div>
-                        <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />
+                        {showTimer && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
                         <div className="bc-attrow">
                             <button type="button" className="bc-step" disabled={count <= 0} onClick={() => setCount(count - 1)} aria-label="Remove an attempt">−</button>
                             <span className="bc-attn">{count}</span>
@@ -218,6 +220,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [nWithAth, setNWithAth] = useState(true);
     const [jCode, setJCode] = useState<string | null>(null);
     const [jNew, setJNew] = useState('');
+    const [tShow, setTShow] = useState(true);
+    React.useEffect(() => { void db.getShowTimer().then(setTShow); }, []);
     React.useEffect(() => {
         let dead = false;
         db.getJudgeCode(pin).then((c) => { if (!dead) setJCode(c || ''); }).catch(() => { if (!dead) setJCode(''); });
@@ -436,6 +440,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
                     <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setJudgeCode(jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
                 </div>
+                <label className="bc-muted bc-check"><input type="checkbox" checked={tShow} disabled={busy} onChange={(e) => { const v = e.target.checked; void act(v ? 'Timer shown in the judge console.' : 'Timer hidden in the judge console.', async () => { await db.setShowTimer(v, pin); setTShow(v); }); }} /> Display timer in judge console</label>
                 <span className="bc-muted">Judges enter this once, then pick the live comp to judge. Changing it locks out the old code.</span>
             </div>
 
