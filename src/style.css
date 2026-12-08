@@ -254,3 +254,4 @@ select.bc-input { appearance: auto; }
 .bc-run .bc-timer { margin-bottom: 20px; }
 .bc-run .bc-timer-main { padding: 0 11px; gap: 16px; }
 .bc-run .bc-timer .bc-clock { font-size: calc((100cqw - 16px) / 3.78); }
+.bc-run .bc-timer-main { padding: 0 9px; }
