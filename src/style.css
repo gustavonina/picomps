@@ -247,3 +247,10 @@ select.bc-input { appearance: auto; }
 .bc-run .bc-attrow .bc-step { grid-column: 1; width: auto; margin-left: 8px; }
 .bc-run .bc-attrow .bc-attn { grid-column: 2; }
 .bc-run .bc-attrow .bc-attbtn { grid-column: 3; }
+.bc-run .bc-timer-main { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; container-type: inline-size; }
+.bc-run .bc-timer .bc-clock { font-size: calc((100cqw - 8px) / 3.78); text-align: left; white-space: nowrap; }
+.bc-run .bc-timer-btns { display: flex; flex-direction: column; gap: 8px; }
+.bc-run .bc-timer-btns .bc-btn { min-height: 48px; width: 100%; font-size: 18px; }
+.bc-run .bc-timer { margin-bottom: 20px; }
+.bc-run .bc-timer-main { padding: 0 11px; gap: 16px; }
+.bc-run .bc-timer .bc-clock { font-size: calc((100cqw - 16px) / 3.78); }
