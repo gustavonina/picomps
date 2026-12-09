@@ -6,7 +6,7 @@ export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-sim
 
 export type Athlete = { id: string; name: string; order_index: number };
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
-export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number };
+export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean };
 export type Result = {
     id?: string;
     comp_id?: string;
@@ -53,10 +53,15 @@ const cf = (compId: string) => '&comp_id=eq.' + encodeURIComponent(compId);
 export const db = {
     comps: async () => {
         try {
-            const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[] })[];
-            return rows.map((r) => { const { athletes, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0 } as Comp; });
+            const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count),events(status,hidden)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean } | null })[];
+            return rows.map((r) => { const { athletes, events, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0, ev_status: events ? events.status : undefined, ev_hidden: events ? !!events.hidden : false } as Comp; });
         } catch {
-            return (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds&order=created_at.asc')) as Comp[];
+            try {
+                const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[] })[];
+                return rows.map((r) => { const { athletes, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0 } as Comp; });
+            } catch {
+                return (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds&order=created_at.asc')) as Comp[];
+            }
         }
     },
     athletes: (compId: string) => request('athletes?select=id,name,order_index&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
@@ -86,6 +91,12 @@ export const db = {
         return Array.isArray(r) && r.length > 0;
     },
     setEventLive: (ids: string[], on: boolean, pin: string) => request('comps?id=in.(' + ids.join(',') + ')', { method: 'PATCH', body: { is_active: on }, pin }),
+    setEventStatus: (eventId: string, status: string, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { status }, pin }),
+    setEventHidden: (eventId: string, hidden: boolean, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { hidden }, pin }),
+    updateEvent: async (eventId: string, e: { name: string; round: string; round_seconds: number }, pin: string) => {
+        await request('events?id=eq.' + eventId, { method: 'PATCH', body: e, pin });
+        await request('comps?event_id=eq.' + eventId, { method: 'PATCH', body: e, pin });
+    },
     deleteEventRows: async (eventId: string, pin: string) => {
         await request('boulders?event_id=eq.' + eventId, { method: 'DELETE', pin });
         await request('events?id=eq.' + eventId, { method: 'DELETE', pin });

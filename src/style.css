@@ -268,3 +268,7 @@ select.bc-input { appearance: auto; }
 .bc-mini-text { width: auto; padding: 0 12px; font-size: 13px; white-space: nowrap; }
 .bc-classnav .bc-chip { flex: 0 0 auto; width: 64px; min-width: 64px; height: 34px; min-height: 34px; padding: 0; border-radius: 9px; font-size: 14px; }
 .bc-classnav .bc-scroll { flex-wrap: nowrap; overflow-x: auto; justify-content: safe center; }
+.bc-state { display: inline-block; padding: 5px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; background: #232733; color: #aab0c0; }
+.bc-state-live { background: rgba(77, 214, 160, 0.16); color: #4dd6a0; }
+.bc-state-setup { background: rgba(230, 180, 80, 0.16); color: #e6b450; }
+.bc-cc-open { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 6px; }
