@@ -192,8 +192,8 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                     </div>
                 </div>)}
             {cur && !cur.is_active && !cur.event_id && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
-            {!loading && comps.length === 0 && !error && <Banner kind="info">No comps yet. The coach creates one in Coach mode.</Banner>}
-            {!loading && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in Coach mode.</Banner>}
+            {!loading && comps.length === 0 && !error && <Banner kind="info">No comps yet. The coach creates one in the Admin tab.</Banner>}
+            {!loading && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in the Admin tab.</Banner>}
             {athletes.length > 0 && (
                 <div className="bc-card"><h3 className="bc-h">Standings</h3><RankingTable rows={rows} /></div>
             )}
@@ -643,7 +643,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             </>}
         </div>);
     const subtabs = (
-        <div className="bc-tabs" role="tablist" aria-label="Coach sections">
+        <div className="bc-tabs" role="tablist" aria-label="Admin sections">
             {(['setup', 'create', 'comps'] as const).map((k) => (
                 <button type="button" role="tab" key={k} aria-selected={sub === k} className={'bc-tab' + (sub === k ? ' bc-tab-on' : '')} onClick={() => setSub(k)}>{k === 'setup' ? 'Setup' : k === 'create' ? 'Create' : 'Comps'}</button>))}
         </div>);
@@ -848,16 +848,16 @@ export function App() {
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'view' ? ' bc-tab-on' : '')} onClick={() => setTab('view')}>Results</button>
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'history' ? ' bc-tab-on' : '')} onClick={() => setTab('history')}>Comps</button>
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'judge' ? ' bc-tab-on' : '')} onClick={() => setTab('judge')}>Judge</button>
-                    <button type="button" role="tab" className={'bc-tab' + (tab === 'coach' ? ' bc-tab-on' : '')} onClick={() => setTab('coach')}>Coach</button>
+                    <button type="button" role="tab" className={'bc-tab' + (tab === 'coach' ? ' bc-tab-on' : '')} onClick={() => setTab('coach')}>Admin</button>
                 </div>
                 {tab === 'view' && <ViewTab data={data} images={images} onPick={(id) => setPick(id)} />}
                 {tab === 'history' && <HistoryTab comps={data.comps} onOpen={(id) => { setPick(id); setTab('view'); window.scrollTo(0, 0); }} />}
                 {tab === 'judge' && <JudgeTab data={data} onPick={setPick} />}
                 {tab === 'coach' && !unlocked && (
-                    <div className="bc-card"><h3 className="bc-h">Coach code</h3>
+                    <div className="bc-card"><h3 className="bc-h">Admin code</h3>
                         <input className="bc-input bc-jin" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="••••" value={pin} onChange={(e) => setPin(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter') void unlock(); }} />
-                        <button type="button" className="bc-btn bc-btn-primary" disabled={!pin} onClick={() => void unlock()}>Open coach tools</button>
+                        <button type="button" className="bc-btn bc-btn-primary" disabled={!pin} onClick={() => void unlock()}>Open admin tools</button>
                         {pinMsg && <Banner kind={pinMsg === 'Checking…' ? 'info' : 'error'}>{pinMsg}</Banner>}
                         <span className="bc-muted">Kept in memory only. You enter it again after a reload.</span></div>)}
                 {tab === 'coach' && unlocked && <CoachTab data={data} images={images} pin={pin} onPick={setPick} />}
