@@ -11,6 +11,7 @@ const CAT_RE = /^(U9|U11|U13|U15|U17|U19|15\+|Open|Masters) (M|F|Mixed)$/;
 const roundSeconds = (r: string) => (r === 'Semi' ? 300 : 240);
 type CompStatus = 'setup' | 'live' | 'past';
 const evStatus = (c: Comp): CompStatus => (c.event_id && (c.ev_status === 'setup' || c.ev_status === 'live' || c.ev_status === 'past') ? (c.is_active ? 'live' : (c.ev_status === 'live' ? 'past' : c.ev_status)) : c.is_active ? 'live' : 'past');
+const firstOf = (cls: Comp[]): Comp | undefined => AGES.map((a) => cls.find((c) => c.category.split(' ')[0] === a)).find((c) => !!c) || cls[0];
 type CompGroup = { key: string; eid: string; name: string; round: string; date: string; status: CompStatus; hidden: boolean; cls: Comp[]; legacy?: Comp };
 function buildGroups(comps: Comp[]): CompGroup[] {
     const keys: string[] = []; const out: CompGroup[] = [];
@@ -64,7 +65,6 @@ function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) =
 
 function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     const [q, setQ] = useState('');
-    const [openKey, setOpenKey] = useState('');
     const groups = buildGroups(props.comps).filter((g) => g.status !== 'setup' && !g.hidden);
     const term = q.trim().toLowerCase();
     const shown = groups.filter((g) => !term || (g.name + ' ' + g.round + ' ' + g.cls.map((c) => c.category).join(' ')).toLowerCase().includes(term));
@@ -85,19 +85,13 @@ function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
             {groups.length > 0 && shown.length === 0 && <Banner kind="info">Nothing matches.</Banner>}
             {months.map((m) => (
                 <div className="bc-card" key={m.label}><h3 className="bc-h">{m.label}</h3>
-                    {m.items.map((g) => { const open = openKey === g.key; return (
-                        <div key={g.key}>
-                            <div className="bc-comprow">
-                                <button type="button" className={'bc-compbtn' + (open ? ' bc-tab-on' : '')} aria-expanded={open} onClick={() => setOpenKey(open ? '' : g.key)}>
-                                    <span className="bc-list-name">{g.name}{g.round ? ' · ' + g.round : ''}</span>
-                                    <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'} · {new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
-                                </button>
-                            </div>
-                            {open && (
-                                <div className="bc-row" style={{ padding: '8px 0 4px' }}>
-                                    {g.cls.map((c) => <button type="button" key={c.id} className="bc-chip" onClick={() => props.onOpen(c.id)}>{c.category} · {c.n_athletes || 0}</button>)}
-                                </div>)}
-                        </div>); })}
+                    {m.items.map((g) => (
+                        <div className="bc-comprow" key={g.key}>
+                            <button type="button" className="bc-compbtn" onClick={() => { const f = g.legacy || firstOf(g.cls); if (f) props.onOpen(f.id); }}>
+                                <span className="bc-list-name">{g.name}{g.round ? ' · ' + g.round : ''}</span>
+                                <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'} · {new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                            </button>
+                        </div>))}
                 </div>))}
         </>
     );
@@ -156,15 +150,14 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
     const { athletes, boulders, results, error, loadedAt, loading, comps, compId } = props.data;
     const cur = comps.find((c) => c.id === compId);
     const rows = computeRanking(athletes, results);
-    const live = comps.filter((c) => c.is_active && !c.ev_hidden);
     const pickTop = (id: string) => { props.onPick(id); window.scrollTo(0, 0); };
-    const evIds = Array.from(new Set(live.filter((c) => c.event_id).map((c) => c.event_id as string))).reverse();
-    const options = [
-        ...evIds.map((eid) => { const f = live.find((c) => c.event_id === eid) as Comp; return { key: 'e:' + eid, label: f.name + (f.round ? ' · ' + f.round : '') }; }),
-        ...live.filter((c) => !c.event_id).slice().reverse().map((c) => ({ key: c.id, label: compLabel(c) })),
-    ];
+    const pubGroups = buildGroups(comps).filter((g) => g.status !== 'setup' && !g.hidden);
+    const options = [...pubGroups.filter((g) => g.status === 'live'), ...pubGroups.filter((g) => g.status === 'past')].map((g) => ({ key: g.key, label: g.legacy ? compLabel(g.legacy) : g.name + (g.round ? ' · ' + g.round : ''), live: g.status === 'live' }));
     const split = (c: Comp) => { const p = c.category.split(' '); return { age: p[0] || '', g: p[1] || '' }; };
-    const evClasses = cur && cur.is_active && cur.event_id ? live.filter((c) => c.event_id === cur.event_id) : [];
+    const curKey = cur ? (cur.event_id ? 'e:' + cur.event_id : cur.id) : '';
+    const inList = options.some((o) => o.key === curKey);
+    const curGroup = pubGroups.find((g) => g.key === curKey);
+    const evClasses = cur && cur.event_id && curGroup ? curGroup.cls : [];
     const curAge = cur ? split(cur).age : '';
     const curGender = cur ? split(cur).g : '';
     const ageList = AGES.filter((a) => evClasses.some((c) => split(c).age === a));
@@ -175,20 +168,19 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
         if (t) pickTop(t.id);
     };
     const pickKey = (k: string) => {
-        if (k.startsWith('e:')) {
-            const cls = live.filter((c) => c.event_id === k.slice(2));
-            const first = AGES.map((a) => cls.find((c) => split(c).age === a)).find((c) => !!c) || cls[0];
-            if (first) pickTop(first.id);
-        } else pickTop(k);
+        const g = pubGroups.find((x) => x.key === k);
+        const first = g ? (g.legacy || firstOf(g.cls)) : undefined;
+        if (first) pickTop(first.id);
     };
     return (
         <>
             <LiveHeader loadedAt={loadedAt} error={error} />
             {error && <Banner kind="error">{error}</Banner>}
-            {live.length > 0 && (
-                <select className="bc-input" value={cur && cur.is_active ? (cur.event_id ? 'e:' + cur.event_id : cur.id) : ''} onChange={(e) => pickKey(e.target.value)} aria-label="Live comp">
-                    {!(cur && cur.is_active) && <option value="" disabled>Choose a live comp</option>}
-                    {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            {options.length > 0 && (
+                <select className="bc-input" value={inList ? curKey : ''} onChange={(e) => pickKey(e.target.value)} aria-label="Competition">
+                    {!inList && <option value="" disabled>Choose a comp</option>}
+                    {options.some((o) => o.live) && <optgroup label="Live">{options.filter((o) => o.live).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>}
+                    {options.some((o) => !o.live) && <optgroup label="Past">{options.filter((o) => !o.live).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>}
                 </select>)}
             {evClasses.length > 0 && (
                 <div className="bc-classnav">
@@ -199,7 +191,7 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                         {genderList.map((g) => <button type="button" role="tab" key={g} aria-selected={g === curGender} className={'bc-chip' + (g === curGender ? ' bc-chip-on' : '')} onClick={() => pickClass(curAge, g)}>{g}</button>)}
                     </div>
                 </div>)}
-            {cur && !cur.is_active && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
+            {cur && !cur.is_active && !cur.event_id && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
             {!loading && comps.length === 0 && !error && <Banner kind="info">No comps yet. The coach creates one in Coach mode.</Banner>}
             {!loading && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in Coach mode.</Banner>}
             {athletes.length > 0 && (
