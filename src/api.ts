@@ -76,6 +76,34 @@ export const db = {
         request('events', { method: 'POST', body: e, pin, prefer: 'return=representation' }) as Promise<{ id: string }[]>,
     createClasses: (eventId: string, e: { name: string; round: string; round_seconds: number }, cats: string[], pin: string) =>
         request('comps', { method: 'POST', body: cats.map((category) => ({ ...e, category, is_active: false, event_id: eventId })), pin, prefer: 'return=representation' }) as Promise<Comp[]>,
+    duplicateEvent: async (src: { eid: string; round: string; round_seconds: number; classes: Comp[] }, name: string, withAthletes: boolean, withBoulders: boolean, pin: string): Promise<string> => {
+        const ev = (await request('events', { method: 'POST', body: { name, round: src.round, round_seconds: src.round_seconds }, pin, prefer: 'return=representation' })) as { id: string }[];
+        const eid = ev && ev[0] ? ev[0].id : '';
+        if (!eid) throw new Error('The copy was not created.');
+        const made = (await request('comps', { method: 'POST', body: src.classes.map((c) => ({ name, category: c.category, round: src.round, round_seconds: src.round_seconds, is_active: false, event_id: eid })), pin, prefer: 'return=representation' })) as Comp[];
+        const newOf = (c: Comp) => made.find((m) => m.category === c.category);
+        if (withBoulders) {
+            const wall = (await request('boulders?select=id,name,image_path,order_index&order=order_index.asc&event_id=eq.' + encodeURIComponent(src.eid))) as Boulder[];
+            if (wall.length) {
+                const nb = (await request('boulders', { method: 'POST', body: wall.map((b) => ({ name: b.name, image_path: b.image_path, order_index: b.order_index, event_id: eid })), pin, prefer: 'return=representation' })) as Boulder[];
+                const map: Record<string, string> = {};
+                wall.forEach((b, i) => { if (nb[i]) map[b.id] = nb[i].id; });
+                for (const c of src.classes) {
+                    const n = newOf(c); if (!n) continue;
+                    const ids = ((await request('class_boulders?select=boulder_id&comp_id=eq.' + encodeURIComponent(c.id))) as { boulder_id: string }[]).map((l) => map[l.boulder_id]).filter((v) => !!v);
+                    if (ids.length) await request('class_boulders?on_conflict=comp_id,boulder_id', { method: 'POST', body: ids.map((boulder_id) => ({ comp_id: n.id, boulder_id })), pin, prefer: 'resolution=ignore-duplicates' });
+                }
+            }
+        }
+        if (withAthletes) {
+            for (const c of src.classes) {
+                const n = newOf(c); if (!n) continue;
+                const ath = (await request('athletes?select=name,order_index&order=order_index.asc&comp_id=eq.' + encodeURIComponent(c.id))) as Athlete[];
+                if (ath.length) await request('athletes', { method: 'POST', body: ath.map((t) => ({ name: t.name, order_index: t.order_index, comp_id: n.id })), pin });
+            }
+        }
+        return made[0] ? made[0].id : '';
+    },
     wallBoulders: (eventId: string) => request('boulders?select=id,name,image_path,order_index&order=order_index.asc&event_id=eq.' + encodeURIComponent(eventId)) as Promise<Boulder[]>,
     addWallBoulder: (eventId: string, name: string, orderIndex: number, pin: string) =>
         request('boulders', { method: 'POST', body: { name, image_path: null, order_index: orderIndex, event_id: eventId }, pin, prefer: 'return=representation' }) as Promise<Boulder[]>,

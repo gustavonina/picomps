@@ -97,8 +97,12 @@ function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     );
 }
 
-function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; askDel: string; onOpen: (id: string) => void; onState: (eid: string, to: CompStatus) => void; onHide: (eid: string, v: boolean) => void; onDelete: (eid: string) => void; onLegacy: (c: Comp) => void }) {
+function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; askDel: string; onOpen: (id: string) => void; onState: (eid: string, to: CompStatus) => void; onHide: (eid: string, v: boolean) => void; onDelete: (eid: string) => void; onLegacy: (c: Comp) => void; onDuplicate: (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void }) {
     const [q, setQ] = useState('');
+    const [dupKey, setDupKey] = useState('');
+    const [dupName, setDupName] = useState('');
+    const [dupAth, setDupAth] = useState(true);
+    const [dupBo, setDupBo] = useState(true);
     const [openKey, setOpenKey] = useState('');
     const all = buildGroups(props.comps);
     const term = q.trim().toLowerCase();
@@ -132,6 +136,18 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
                         {!g.legacy && <button type="button" className="bc-btn bc-btn-act" disabled={props.busy} onClick={() => props.onHide(g.eid, !g.hidden)}>{g.hidden ? 'Private' : 'Public'}</button>}
                         {!g.legacy && g.status !== 'past' && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.eid)}>{props.askDel === g.eid ? 'Sure? Delete' : 'Delete'}</button>}
                     </div>
+                    {!g.legacy && (dupKey !== g.key
+                        ? <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => { setDupKey(g.key); setDupName(g.name + ' (copy)'); setDupAth(true); setDupBo(true); }}>Duplicate</button>
+                        : <div className="bc-cc-open">
+                            <input className="bc-input" value={dupName} onChange={(e) => setDupName(e.target.value)} aria-label="Name of the copy" />
+                            <span className="bc-muted">Copies all {props.comps.filter((c) => c.event_id === g.eid).length} classes, including empty ones. Results are never copied. The copy starts in Setup.</span>
+                            <label className="bc-muted bc-check"><input type="checkbox" checked={dupAth} onChange={(e) => setDupAth(e.target.checked)} /> Athletes</label>
+                            <label className="bc-muted bc-check"><input type="checkbox" checked={dupBo} onChange={(e) => setDupBo(e.target.checked)} /> Boulders (with photos)</label>
+                            <div className="bc-row bc-nowrap bc-three">
+                                <button type="button" className="bc-btn bc-btn-ghost" onClick={() => setDupKey('')}>Cancel</button>
+                                <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy || !dupName.trim()} onClick={() => { props.onDuplicate(g, dupName.trim(), dupAth, dupBo); setDupKey(''); }}>Duplicate</button>
+                            </div>
+                        </div>)}
                 </div>)}
         </div>); };
     return (
@@ -543,6 +559,13 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         if (to === 'past') { if (askEv !== eid) { setAskEv(eid); return; } setAskEv(''); }
         setEventState(eid, to);
     };
+    const duplicateEvent = (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void act('Copied. "' + name + '" is in Setup.', async () => {
+        const first = g.cls[0];
+        const classes = comps.filter((c) => c.event_id === g.eid);
+        const nid = await db.duplicateEvent({ eid: g.eid, round: g.round, round_seconds: first ? first.round_seconds : 240, classes }, name, withAthletes, withBoulders, pin);
+        if (nid) props.onPick(nid);
+        setSub('setup'); window.scrollTo(0, 0);
+    });
     const hideEvent = (eid: string, v: boolean) => void act(v ? 'Hidden from the public.' : 'Visible to the public again.', () => db.setEventHidden(eid, v, pin));
     const saveEventEdit = () => {
         if (!curComp || !curComp.event_id) return;
@@ -825,7 +848,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             </>)}
 
             {sub === 'comps' && (<>
-            <CoachCompsTab comps={comps} busy={busy} askEnd={askEv} askDel={askDelEv} onOpen={(id) => { props.onPick(id); setSub('setup'); window.scrollTo(0, 0); }} onState={askStateEv} onHide={hideEvent} onDelete={removeEvent} onLegacy={toggleComp} />
+            <CoachCompsTab comps={comps} busy={busy} askEnd={askEv} askDel={askDelEv} onOpen={(id) => { props.onPick(id); setSub('setup'); window.scrollTo(0, 0); }} onState={askStateEv} onHide={hideEvent} onDelete={removeEvent} onLegacy={toggleComp} onDuplicate={duplicateEvent} />
             <div className="bc-card"><h3 className="bc-h">Connection</h3>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={test}>Test connection</button></div>
             </>)}
