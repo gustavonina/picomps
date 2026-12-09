@@ -255,3 +255,16 @@ select.bc-input { appearance: auto; }
 .bc-run .bc-timer-main { padding: 0 11px; gap: 16px; }
 .bc-run .bc-timer .bc-clock { font-size: calc((100cqw - 16px) / 3.78); }
 .bc-run .bc-timer-main { padding: 0 9px; }
+
+.bc-scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.bc-scroll::-webkit-scrollbar { display: none; }
+.bc-scroll .bc-chip { flex: 0 0 auto; }
+.bc-classnav { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.bc-classnav .bc-scroll { max-width: 100%; justify-content: safe center; }
+.bc-classnav .bc-seg { display: flex; gap: 8px; justify-content: center; }
+.bc-pickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 8px; }
+.bc-pick { position: relative; min-height: 46px; padding: 0 6px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-pick.bc-pick-scored { background: #6aaeff; border-color: #6aaeff; color: #06182f; }
+.bc-mini-text { width: auto; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.bc-classnav .bc-chip { flex: 0 0 auto; width: 64px; min-width: 64px; height: 34px; min-height: 34px; padding: 0; border-radius: 9px; font-size: 14px; }
+.bc-classnav .bc-scroll { flex-wrap: nowrap; overflow-x: auto; justify-content: safe center; }

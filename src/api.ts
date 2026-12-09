@@ -6,7 +6,7 @@ export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-sim
 
 export type Athlete = { id: string; name: string; order_index: number };
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
-export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number };
+export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number };
 export type Result = {
     id?: string;
     comp_id?: string;
@@ -51,9 +51,45 @@ async function request(path: string, opts: { method?: string; body?: unknown; pi
 const cf = (compId: string) => '&comp_id=eq.' + encodeURIComponent(compId);
 
 export const db = {
-    comps: () => request('comps?select=id,name,category,round,is_active,created_at,round_seconds&order=created_at.asc') as Promise<Comp[]>,
+    comps: async () => {
+        try {
+            const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[] })[];
+            return rows.map((r) => { const { athletes, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0 } as Comp; });
+        } catch {
+            return (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds&order=created_at.asc')) as Comp[];
+        }
+    },
     athletes: (compId: string) => request('athletes?select=id,name,order_index&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
-    boulders: (compId: string) => request('boulders?select=id,name,image_path,order_index&order=order_index.asc' + cf(compId)) as Promise<Boulder[]>,
+    boulders: async (compId: string, eventId?: string | null) => {
+        if (eventId) {
+            const rows = (await request('class_boulders?select=boulders(id,name,image_path,order_index)&comp_id=eq.' + encodeURIComponent(compId))) as { boulders: Boulder | null }[];
+            return rows.map((r) => r.boulders).filter((b): b is Boulder => !!b).sort((x, y) => x.order_index - y.order_index);
+        }
+        return (await request('boulders?select=id,name,image_path,order_index&order=order_index.asc' + cf(compId))) as Boulder[];
+    },
+    createEvent: (e: { name: string; round: string; round_seconds: number }, pin: string) =>
+        request('events', { method: 'POST', body: e, pin, prefer: 'return=representation' }) as Promise<{ id: string }[]>,
+    createClasses: (eventId: string, e: { name: string; round: string; round_seconds: number }, cats: string[], pin: string) =>
+        request('comps', { method: 'POST', body: cats.map((category) => ({ ...e, category, is_active: false, event_id: eventId })), pin, prefer: 'return=representation' }) as Promise<Comp[]>,
+    wallBoulders: (eventId: string) => request('boulders?select=id,name,image_path,order_index&order=order_index.asc&event_id=eq.' + encodeURIComponent(eventId)) as Promise<Boulder[]>,
+    addWallBoulder: (eventId: string, name: string, orderIndex: number, pin: string) =>
+        request('boulders', { method: 'POST', body: { name, image_path: null, order_index: orderIndex, event_id: eventId }, pin, prefer: 'return=representation' }) as Promise<Boulder[]>,
+    classLinks: async (compId: string) => ((await request('class_boulders?select=boulder_id&comp_id=eq.' + encodeURIComponent(compId))) as { boulder_id: string }[]).map((x) => x.boulder_id),
+    linkBoulders: (compId: string, ids: string[], pin: string) =>
+        request('class_boulders?on_conflict=comp_id,boulder_id', { method: 'POST', body: ids.map((boulder_id) => ({ comp_id: compId, boulder_id })), pin, prefer: 'resolution=ignore-duplicates' }),
+    unlinkBoulder: async (compId: string, boulderId: string, pin: string) => {
+        await request('results?comp_id=eq.' + compId + '&boulder_id=eq.' + boulderId, { method: 'DELETE', pin });
+        await request('class_boulders?comp_id=eq.' + compId + '&boulder_id=eq.' + boulderId, { method: 'DELETE', pin });
+    },
+    boulderHasResults: async (boulderId: string) => {
+        const r = await request('results?select=id&limit=1&boulder_id=eq.' + boulderId);
+        return Array.isArray(r) && r.length > 0;
+    },
+    setEventLive: (ids: string[], on: boolean, pin: string) => request('comps?id=in.(' + ids.join(',') + ')', { method: 'PATCH', body: { is_active: on }, pin }),
+    deleteEventRows: async (eventId: string, pin: string) => {
+        await request('boulders?event_id=eq.' + eventId, { method: 'DELETE', pin });
+        await request('events?id=eq.' + eventId, { method: 'DELETE', pin });
+    },
     results: (compId: string) => request('results?select=id,comp_id,athlete_id,boulder_id,zone,top,attempts_to_zone,attempts_to_top,updated_at' + cf(compId)) as Promise<Result[]>,
     checkPin: (pin: string) => request('rpc/coach_ok', { method: 'POST', body: {}, pin }) as Promise<boolean>,
     addAthletes: (compId: string, names: string[], startIndex: number, pin: string) =>

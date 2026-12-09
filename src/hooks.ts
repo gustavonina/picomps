@@ -35,7 +35,7 @@ export function useCompData(pollMs: number, pick: string | null): CompData {
             const chosen = (pickRef.current && cs.find((c) => c.id === pickRef.current)) || cs.find((c) => c.is_active) || cs[cs.length - 1];
             setComps(cs);
             if (!chosen) { setCompId(''); setAthletes([]); setBoulders([]); setResults([]); setError(''); setLoadedAt(new Date()); setLoading(false); return; }
-            const [a, b, r] = await Promise.all([db.athletes(chosen.id), db.boulders(chosen.id), db.results(chosen.id)]);
+            const [a, b, r] = await Promise.all([db.athletes(chosen.id), db.boulders(chosen.id, chosen.event_id), db.results(chosen.id)]);
             setCompId(chosen.id);
             setAthletes(a);
             setBoulders(b);
