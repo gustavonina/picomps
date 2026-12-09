@@ -127,11 +127,11 @@ export const db = {
             jpin: auth.judge ? auth.pin : undefined,
             prefer: 'resolution=merge-duplicates',
         }),
-    judgeCodeOk: (code: string) => request('rpc/judge_code_ok', { method: 'POST', body: { code_in: code } }) as Promise<boolean>,
-    getJudgeCode: (pin: string) => request('rpc/get_global_judge_code', { method: 'POST', body: {}, pin }) as Promise<string | null>,
+    judgeEvents: (code: string) => request('rpc/judge_events_for_code', { method: 'POST', body: { code_in: code } }) as Promise<string[]>,
+    getEventJudgeCode: (eid: string, pin: string) => request('rpc/get_event_judge_code', { method: 'POST', body: { eid }, pin }) as Promise<string | null>,
     getShowTimer: () => request('app_settings?select=value&key=eq.show_judge_timer').then((r) => !(Array.isArray(r) && r[0] && r[0].value === 'false')).catch(() => true) as Promise<boolean>,
     setShowTimer: (show: boolean, pin: string) => request('rpc/set_judge_timer', { method: 'POST', body: { show }, pin }),
-    setJudgeCode: (code: string, pin: string) => request('rpc/set_global_judge_code', { method: 'POST', body: { new_code: code }, pin }),
+    setEventJudgeCode: (eid: string, code: string, pin: string) => request('rpc/set_event_judge_code', { method: 'POST', body: { eid, new_code: code }, pin }),
 };
 
 export function compLabel(c: Comp): string {

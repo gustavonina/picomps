@@ -281,31 +281,33 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
 function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: string) => void }) {
     const { data } = props;
     const [code, setCode] = useState<string | null>(null);
+    const [evIds, setEvIds] = useState<string[]>([]);
     const [selId, setSelId] = useState('');
     const [input, setInput] = useState('');
     const [msg, setMsg] = useState('');
     const [busy, setBusy] = useState(false);
-    const live = data.comps.filter((c) => c.is_active).slice().reverse();
+    const live = data.comps.filter((c) => c.is_active && !!c.event_id && evIds.includes(c.event_id)).slice().reverse();
     const cur = live.find((c) => c.id === selId) || live[0];
     const curId = cur ? cur.id : '';
     React.useEffect(() => { if (code !== null && curId) props.onPick(curId); }, [code, curId]); // eslint-disable-line react-hooks/exhaustive-deps
     const enter = async () => {
         setBusy(true); setMsg('');
         try {
-            const ok = await db.judgeCodeOk(input);
-            if (ok) { setCode(input); setInput(''); } else setMsg('Wrong judge code.');
+            const ids = await db.judgeEvents(input);
+            if (ids && ids.length) { setEvIds(ids); setCode(input); setInput(''); } else setMsg('Wrong judge code, or that comp is not live.');
         } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
         setBusy(false);
     };
     if (code !== null) {
         return (
             <>
+                {cur && <div className="bc-compname">{cur.name}{cur.round ? ' · ' + cur.round : ''}</div>}
                 <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
                     {live.length > 0 ? (
-                        <select className="bc-input bc-grow" value={curId} onChange={(e) => setSelId(e.target.value)} aria-label="Live comp to judge">
-                            {live.map((c) => <option key={c.id} value={c.id}>{compLabel(c)}</option>)}
+                        <select className="bc-input bc-grow" value={curId} onChange={(e) => setSelId(e.target.value)} aria-label="Class to judge">
+                            {live.map((c) => <option key={c.id} value={c.id}>{c.category}</option>)}
                         </select>
-                    ) : <span className="bc-muted bc-grow">No live comp right now.</span>}
+                    ) : <span className="bc-muted bc-grow">This comp is not live right now.</span>}
                 </div>
                 {cur && (data.compId === cur.id ? <RunTab data={data} auth={{ pin: code, judge: true }} /> : <Banner kind="info">Loading…</Banner>)}
             </>
@@ -345,13 +347,15 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [jNew, setJNew] = useState('');
     const [tShow, setTShow] = useState(true);
     React.useEffect(() => { void db.getShowTimer().then(setTShow); }, []);
-    React.useEffect(() => {
-        let dead = false;
-        db.getJudgeCode(pin).then((c) => { if (!dead) setJCode(c || ''); }).catch(() => { if (!dead) setJCode(''); });
-        return () => { dead = true; };
-    }, [pin]);
 
     const evId = curComp && curComp.event_id ? curComp.event_id : '';
+    React.useEffect(() => {
+        let dead = false;
+        setJCode(null);
+        if (!evId) return;
+        db.getEventJudgeCode(evId, pin).then((c) => { if (!dead) setJCode(c || ''); }).catch(() => { if (!dead) setJCode(''); });
+        return () => { dead = true; };
+    }, [pin, evId]);
     const [wall, setWall] = useState<Boulder[]>([]);
     const [links, setLinks] = useState<string[]>([]);
     const [askUntick, setAskUntick] = useState('');
@@ -652,14 +656,15 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
 
     const judgeCard = (
         <div className="bc-card"><h3 className="bc-h">Judge code</h3>
-                <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? 'One code for all judges and all live comps:' : 'No code yet. Judges can not get in until you set one.'}</span>
-                {jCode && <div className="bc-jcode">{jCode}</div>}
-                <div className="bc-row">
-                    <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-                    <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setJudgeCode(jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
-                </div>
+                {evId ? <>
+                    <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? 'Judges of ' + (curComp ? curComp.name : '') + ' use this code. It works for every class of this comp and only for this comp:' : 'No code yet. Save one below.'}</span>
+                    {jCode && <div className="bc-jcode">{jCode}</div>}
+                    <div className="bc-row">
+                        <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                        <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setEventJudgeCode(evId, jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
+                    </div>
+                </> : <span className="bc-muted">Pick a competition above to see its judge code. Every new competition gets its own code.</span>}
                 <label className="bc-muted bc-check"><input type="checkbox" checked={tShow} disabled={busy} onChange={(e) => { const v = e.target.checked; void act(v ? 'Timer shown in the judge console.' : 'Timer hidden in the judge console.', async () => { await db.setShowTimer(v, pin); setTShow(v); }); }} /> Display timer in judge console</label>
-                <span className="bc-muted">Judges enter this once, then pick the live comp to judge. Changing it locks out the old code.</span>
         </div>
     );
     return (
