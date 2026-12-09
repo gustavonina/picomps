@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
 import { Athlete, Boulder, Comp, Result, compLabel, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useImages, useTimer } from './hooks';
+import { AddAthlete, PeopleTab, usePeople } from './people';
 import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
@@ -352,12 +353,12 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [editFor, setEditFor] = useState('');
     if (curComp && editFor !== curComp.id) { setEditFor(curComp.id); setEName(curComp.name); setECat(curComp.category); setERound(curComp.round); }
     const [msg, setMsg] = useState<Msg>(null);
-    const [names, setNames] = useState('');
     const [busy, setBusy] = useState(false);
     const [confirmClear, setConfirmClear] = useState(false);
     const [askEnd, setAskEnd] = useState(false);
     React.useEffect(() => { if (!askEnd) return; const t = setTimeout(() => setAskEnd(false), 5000); return () => clearTimeout(t); }, [askEnd]);
-    const [sub, setSub] = useState<'setup' | 'create' | 'comps'>('setup');
+    const ppl = usePeople(pin);
+    const [sub, setSub] = useState<'setup' | 'create' | 'comps' | 'people'>('setup');
     const [nWithAth, setNWithAth] = useState(true);
     const [jCode, setJCode] = useState<string | null>(null);
     const [jNew, setJNew] = useState('');
@@ -416,11 +417,16 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         if (!ok) throw new Error('The database rejected your coach code. Check it matches the one you put in the SQL script.');
     });
 
-    const addAthletes = () => {
-        const list = names.split(/\n|,/).map((s) => s.trim()).filter(Boolean);
-        if (!list.length) return;
-        const start = athletes.length ? Math.max(...athletes.map((a) => a.order_index)) + 1 : 0;
-        void act('Added ' + list.length + ' athlete(s).', async () => { await db.addAthletes(compId, list, start, pin); setNames(''); });
+    const nextIdx = () => (athletes.length ? Math.max(...athletes.map((a) => a.order_index)) + 1 : 0);
+    const addPeople = (list: { id: string; name: string }[]) => {
+        void act(list.length === 1 ? 'Added ' + list[0].name + '.' : 'Added ' + list.length + ' athletes.', async () => { await db.addEntries(compId, list.map((p) => ({ name: p.name, person_id: p.id })), nextIdx(), pin); await ppl.reload(); });
+    };
+    const addNewPeople = (list: string[]) => {
+        void act(list.length === 1 ? 'Added ' + list[0] + ' as a new person.' : 'Added ' + list.length + ' new people.', async () => {
+            const made = await db.createPeople(list, pin);
+            await db.addEntries(compId, made.map((p) => ({ name: p.name, person_id: p.id })), nextIdx(), pin);
+            await ppl.reload();
+        });
     };
     const move = (i: number, d: number) => {
         const a = athletes[i], b = athletes[i + d];
@@ -610,7 +616,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         if (!id) throw new Error('The comp was not created.');
         if (nCopy) {
             const [as, bs] = await Promise.all([db.athletes(nCopy), db.boulders(nCopy, (comps.find((c) => c.id === nCopy) || {} as Comp).event_id)]);
-            if (as.length && nWithAth) await db.addAthletes(id, as.map((a) => a.name), 0, pin);
+            if (as.length && nWithAth) await db.addEntries(id, as.filter((a) => !!a.person_id).map((a) => ({ name: a.name, person_id: a.person_id as string })), 0, pin);
             for (const b of bs) await db.addBoulder(id, b.name, b.image_path, b.order_index, pin);
         }
         if (!nCopy) for (let k = 0; k < 4; k++) await db.addBoulder(id, 'B' + (k + 1), null, k, pin);
@@ -673,8 +679,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         </div>);
     const subtabs = (
         <div className="bc-tabs" role="tablist" aria-label="Admin sections">
-            {(['setup', 'create', 'comps'] as const).map((k) => (
-                <button type="button" role="tab" key={k} aria-selected={sub === k} className={'bc-tab' + (sub === k ? ' bc-tab-on' : '')} onClick={() => setSub(k)}>{k === 'setup' ? 'Setup' : k === 'create' ? 'Create' : 'Comps'}</button>))}
+            {(['setup', 'create', 'comps', 'people'] as const).map((k) => (
+                <button type="button" role="tab" key={k} aria-selected={sub === k} className={'bc-tab' + (sub === k ? ' bc-tab-on' : '')} onClick={() => setSub(k)}>{k === 'setup' ? 'Setup' : k === 'create' ? 'Create' : k === 'comps' ? 'Comps' : 'People'}</button>))}
         </div>);
 
     const judgeCard = (
@@ -694,6 +700,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
             {subtabs}
+            {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} />}
             {sub === 'setup' && picker}
             {sub === 'setup' && comps.length === 0 && <Banner kind="info">No comps yet. Create one under Comps.</Banner>}
 
@@ -708,11 +715,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                         <button type="button" className="bc-mini" disabled={busy || i === athletes.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
                         <button type="button" className="bc-mini" disabled={busy} onClick={() => void act('Athlete removed.', () => db.remove('athletes', a.id, pin))} aria-label={'Remove ' + a.name}>✕</button></>}
                     </div>))}
-                {!locked && <textarea className="bc-textarea" placeholder="Names, one per line" value={names} onChange={(e) => setNames(e.target.value)} />}
-                {!locked && <div className="bc-row">
-                    <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !names.trim()} onClick={addAthletes}>Add athletes</button>
-                    <button type="button" className="bc-btn bc-btn-ghost" disabled={busy || athletes.length < 2} onClick={shuffle}>Shuffle order</button>
-                </div>}
+                {!locked && <AddAthlete ppl={ppl} inComp={new Set(athletes.map((a) => a.person_id).filter((x): x is string => !!x))} busy={busy} onAddPeople={addPeople} onCreate={addNewPeople} />}
+                {!locked && <button type="button" className="bc-btn bc-btn-ghost" disabled={busy || athletes.length < 2} onClick={shuffle}>Shuffle order</button>}
             </div>
 
             {!evId && (<>

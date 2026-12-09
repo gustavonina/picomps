@@ -4,7 +4,13 @@ const KEY = 'sb_publishable_KAR5EUyvbk7rZRCO1Y1l7Q_IQmf5IIV';
 const BUCKET = 'boulder-images';
 export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-simulator';
 
-export type Athlete = { id: string; name: string; order_index: number };
+export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null };
+export type Person = { id: string; name: string; first_name: string; last_name: string };
+export const splitName = (full: string) => { const w = full.trim().split(/\s+/).filter(Boolean); if (w.length < 2) return { first_name: w[0] || '', last_name: '' }; return { first_name: w.slice(0, -1).join(' '), last_name: w[w.length - 1] }; };
+export const joinName = (f: string, l: string) => (f.trim() + ' ' + l.trim()).trim();
+export type PersonPriv = { person_id: string; gender: string | null; birth_year: number | null; club: string | null };
+export type Entry = { id: string; person_id: string | null; comp_id: string; comps?: { name: string; category: string; created_at: string } | null };
+export const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
 export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean };
 export type Result = {
@@ -64,7 +70,28 @@ export const db = {
             }
         }
     },
-    athletes: (compId: string) => request('athletes?select=id,name,order_index&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
+    athletes: (compId: string) => request('athletes?select=id,name,order_index,person_id&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
+    people: () => request('people?select=id,name,first_name,last_name&order=name.asc') as Promise<Person[]>,
+    peopleEntries: () => request('athletes?select=id,person_id,comp_id,comps(name,category,created_at)&order=created_at.asc') as Promise<Entry[]>,
+    peoplePriv: (pin: string) => request('people_private?select=person_id,gender,birth_year,club', { pin }) as Promise<PersonPriv[]>,
+    createPeople: (names: string[], pin: string) => request('people', { method: 'POST', body: names.map((n) => ({ name: n.trim(), ...splitName(n) })), pin, prefer: 'return=representation' }) as Promise<Person[]>,
+    addEntries: (compId: string, items: { name: string; person_id: string }[], startIndex: number, pin: string) =>
+        request('athletes', { method: 'POST', body: items.map((it, i) => ({ name: it.name, person_id: it.person_id, order_index: startIndex + i, comp_id: compId })), pin }),
+    renamePerson: async (id: string, first_name: string, last_name: string, pin: string) => {
+        const name = joinName(first_name, last_name);
+        await request('people?id=eq.' + id, { method: 'PATCH', body: { name, first_name: first_name.trim(), last_name: last_name.trim() }, pin });
+        await request('athletes?person_id=eq.' + id, { method: 'PATCH', body: { name }, pin });
+    },
+    savePriv: (p: PersonPriv, pin: string) => request('people_private?on_conflict=person_id', { method: 'POST', body: p, pin, prefer: 'resolution=merge-duplicates' }),
+    mergePeople: async (fromId: string, to: Person, pin: string) => {
+        await request('athletes?person_id=eq.' + fromId, { method: 'PATCH', body: { person_id: to.id, name: to.name }, pin });
+        const [a, b] = await Promise.all([
+            request('people_private?select=person_id,gender,birth_year,club&person_id=eq.' + fromId, { pin }) as Promise<PersonPriv[]>,
+            request('people_private?select=person_id&person_id=eq.' + to.id, { pin }) as Promise<{ person_id: string }[]>]);
+        if (a[0] && !b[0]) await request('people_private?on_conflict=person_id', { method: 'POST', body: { ...a[0], person_id: to.id }, pin, prefer: 'resolution=merge-duplicates' });
+        await request('people?id=eq.' + fromId, { method: 'DELETE', pin });
+    },
+    deletePerson: (id: string, pin: string) => request('people?id=eq.' + id, { method: 'DELETE', pin }),
     boulders: async (compId: string, eventId?: string | null) => {
         if (eventId) {
             const rows = (await request('class_boulders?select=boulders(id,name,image_path,order_index)&comp_id=eq.' + encodeURIComponent(compId))) as { boulders: Boulder | null }[];
@@ -98,8 +125,8 @@ export const db = {
         if (withAthletes) {
             for (const c of src.classes) {
                 const n = newOf(c); if (!n) continue;
-                const ath = (await request('athletes?select=name,order_index&order=order_index.asc&comp_id=eq.' + encodeURIComponent(c.id))) as Athlete[];
-                if (ath.length) await request('athletes', { method: 'POST', body: ath.map((t) => ({ name: t.name, order_index: t.order_index, comp_id: n.id })), pin });
+                const ath = (await request('athletes?select=name,order_index,person_id&order=order_index.asc&comp_id=eq.' + encodeURIComponent(c.id))) as Athlete[];
+                if (ath.length) await request('athletes', { method: 'POST', body: ath.map((t) => ({ name: t.name, order_index: t.order_index, comp_id: n.id, person_id: t.person_id || null })), pin });
             }
         }
         return made[0] ? made[0].id : '';
@@ -131,8 +158,6 @@ export const db = {
     },
     results: (compId: string) => request('results?select=id,comp_id,athlete_id,boulder_id,zone,top,attempts_to_zone,attempts_to_top,updated_at' + cf(compId)) as Promise<Result[]>,
     checkPin: (pin: string) => request('rpc/coach_ok', { method: 'POST', body: {}, pin }) as Promise<boolean>,
-    addAthletes: (compId: string, names: string[], startIndex: number, pin: string) =>
-        request('athletes', { method: 'POST', body: names.map((name, i) => ({ name, order_index: startIndex + i, comp_id: compId })), pin }),
     addBoulder: (compId: string, name: string, imagePath: string | null, orderIndex: number, pin: string) =>
         request('boulders', { method: 'POST', body: { name, image_path: imagePath, order_index: orderIndex, comp_id: compId }, pin, prefer: 'return=representation' }) as Promise<Boulder[]>,
     patch: (table: string, id: string, body: unknown, pin: string) => request(`${table}?id=eq.${id}`, { method: 'PATCH', body, pin }),
