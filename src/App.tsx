@@ -65,21 +65,23 @@ function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) =
 function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     const [q, setQ] = useState('');
     const [openKey, setOpenKey] = useState('');
-    const groups = buildGroups(props.comps).filter((g) => g.status === 'past' && !g.hidden);
+    const groups = buildGroups(props.comps).filter((g) => g.status !== 'setup' && !g.hidden);
     const term = q.trim().toLowerCase();
     const shown = groups.filter((g) => !term || (g.name + ' ' + g.round + ' ' + g.cls.map((c) => c.category).join(' ')).toLowerCase().includes(term));
     const months: { label: string; items: typeof groups }[] = [];
-    for (const g of shown) {
-        const label = new Date(g.date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    const liveNow = shown.filter((g) => g.status === 'live');
+    if (liveNow.length) months.push({ label: 'Live', items: liveNow });
+    for (const g of shown.filter((x) => x.status === 'past')) {
+        const label = 'Past · ' + new Date(g.date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
         const last = months[months.length - 1];
         if (last && last.label === label) last.items.push(g); else months.push({ label, items: [g] });
     }
     return (
         <>
-            <div className="bc-card"><h3 className="bc-h">History ({groups.length})</h3>
-                <input className="bc-input" placeholder="Search by name, round or class" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search history" />
+            <div className="bc-card"><h3 className="bc-h">Comps ({groups.length})</h3>
+                <input className="bc-input" placeholder="Search by name, round or class" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search comps" />
             </div>
-            {groups.length === 0 && <Banner kind="info">No past competitions yet. Ended competitions show up here.</Banner>}
+            {groups.length === 0 && <Banner kind="info">No competitions yet. Live and past competitions show up here.</Banner>}
             {groups.length > 0 && shown.length === 0 && <Banner kind="info">Nothing matches.</Banner>}
             {months.map((m) => (
                 <div className="bc-card" key={m.label}><h3 className="bc-h">{m.label}</h3>
@@ -129,11 +131,11 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
                     <div className="bc-row">{g.cls.map((c) => <button type="button" key={c.id} className="bc-chip" onClick={() => props.onOpen(c.id)}>{c.category} · {c.n_athletes || 0}</button>)}</div>
                     <div className="bc-row bc-nowrap bc-three">
                         {g.legacy
-                            ? <button type="button" className={'bc-btn ' + (g.legacy.is_active ? 'bc-btn-end' : 'bc-btn-golive')} disabled={props.busy} onClick={() => props.onLegacy(g.legacy as Comp)}>{g.legacy.is_active ? 'End comp' : 'Set live'}</button>
+                            ? <button type="button" className={'bc-btn ' + (g.legacy.is_active ? 'bc-btn-end' : 'bc-btn-golive')} disabled={props.busy} onClick={() => props.onLegacy(g.legacy as Comp)}>{g.legacy.is_active ? 'End' : 'Set live'}</button>
                             : g.status === 'live'
-                                ? <button type="button" className={'bc-btn bc-btn-end' + (props.askEnd === g.eid ? ' bc-btn-end-ask' : '')} disabled={props.busy} onClick={() => props.onState(g.eid, 'past')}>{props.askEnd === g.eid ? 'Sure? End comp' : 'End comp'}</button>
+                                ? <button type="button" className={'bc-btn bc-btn-end' + (props.askEnd === g.eid ? ' bc-btn-end-ask' : '')} disabled={props.busy} onClick={() => props.onState(g.eid, 'past')}>{props.askEnd === g.eid ? 'End?' : 'End'}</button>
                                 : <button type="button" className="bc-btn bc-btn-golive" disabled={props.busy} onClick={() => props.onState(g.eid, 'live')}>{g.status === 'past' ? 'Set live again' : 'Set live'}</button>}
-                        {!g.legacy && <button type="button" className="bc-btn bc-btn-act" disabled={props.busy} onClick={() => props.onHide(g.eid, !g.hidden)}>{g.hidden ? 'Show to public' : 'Hide from public'}</button>}
+                        {!g.legacy && <button type="button" className="bc-btn bc-btn-act" disabled={props.busy} onClick={() => props.onHide(g.eid, !g.hidden)}>{g.hidden ? 'Private' : 'Public'}</button>}
                         {!g.legacy && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.eid)}>{props.askDel === g.eid ? 'Sure? Delete' : 'Delete'}</button>}
                     </div>
                 </div>)}
@@ -150,7 +152,7 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
     );
 }
 
-function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<string, string>; onPick: (id: string) => void; onHistory: () => void }) {
+function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<string, string>; onPick: (id: string) => void }) {
     const { athletes, boulders, results, error, loadedAt, loading, comps, compId } = props.data;
     const cur = comps.find((c) => c.id === compId);
     const rows = computeRanking(athletes, results);
@@ -197,7 +199,7 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                         {genderList.map((g) => <button type="button" role="tab" key={g} aria-selected={g === curGender} className={'bc-chip' + (g === curGender ? ' bc-chip-on' : '')} onClick={() => pickClass(curAge, g)}>{g}</button>)}
                     </div>
                 </div>)}
-            {cur && !cur.is_active && <><button type="button" className="bc-btn bc-btn-ghost" onClick={props.onHistory}>← Back to history</button><div className="bc-compname">{compLabel(cur)} (past comp)</div></>}
+            {cur && !cur.is_active && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
             {!loading && comps.length === 0 && !error && <Banner kind="info">No comps yet. The coach creates one in Coach mode.</Banner>}
             {!loading && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in Coach mode.</Banner>}
             {athletes.length > 0 && (
@@ -639,7 +641,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <span className={'bc-state bc-state-' + curEntry.status}>{stLabel[curEntry.status]}</span>
                     <span className="bc-grow" />
                     {curEntry.status === 'live'
-                        ? <button type="button" className={'bc-btn bc-btn-end' + (askEv === curC.event_id ? ' bc-btn-end-ask' : '')} disabled={busy} onClick={() => askStateEv(curC.event_id as string, 'past')}>{askEv === curC.event_id ? 'Sure? End comp' : 'End comp'}</button>
+                        ? <button type="button" className={'bc-btn bc-btn-end' + (askEv === curC.event_id ? ' bc-btn-end-ask' : '')} disabled={busy} onClick={() => askStateEv(curC.event_id as string, 'past')}>{askEv === curC.event_id ? 'End?' : 'End'}</button>
                         : <button type="button" className="bc-btn bc-btn-golive" disabled={busy} onClick={() => askStateEv(curC.event_id as string, 'live')}>{curEntry.status === 'past' ? 'Set live again' : 'Set live'}</button>}
                 </div>)}
             {curC && curC.event_id && curEntry && curEntry.status === 'setup' && <span className="bc-muted">In setup. Only you see it. Set it live when the athletes and boulders are ready.</span>}
@@ -654,6 +656,18 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 <button type="button" role="tab" key={k} aria-selected={sub === k} className={'bc-tab' + (sub === k ? ' bc-tab-on' : '')} onClick={() => setSub(k)}>{k === 'setup' ? 'Setup' : k === 'create' ? 'Create' : 'Comps'}</button>))}
         </div>);
 
+    const judgeCard = (
+        <div className="bc-card"><h3 className="bc-h">Judge code</h3>
+                <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? 'One code for all judges and all live comps:' : 'No code yet. Judges can not get in until you set one.'}</span>
+                {jCode && <div className="bc-jcode">{jCode}</div>}
+                <div className="bc-row">
+                    <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                    <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setJudgeCode(jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
+                </div>
+                <label className="bc-muted bc-check"><input type="checkbox" checked={tShow} disabled={busy} onChange={(e) => { const v = e.target.checked; void act(v ? 'Timer shown in the judge console.' : 'Timer hidden in the judge console.', async () => { await db.setShowTimer(v, pin); setTShow(v); }); }} /> Display timer in judge console</label>
+                <span className="bc-muted">Judges enter this once, then pick the live comp to judge. Changing it locks out the old code.</span>
+        </div>
+    );
     return (
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
@@ -753,7 +767,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                         </div>))}
                     <span className="bc-muted">Untick a class to remove it (only if it has no athletes). New classes start empty.</span>
                     <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={saveEventEdit}>Save competition</button>
-                    <label className="bc-muted bc-check"><input type="checkbox" checked={!!curComp.ev_hidden} disabled={busy} onChange={(e) => hideEvent(evId, e.target.checked)} /> Hide this competition from the public</label>
+                    <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={() => hideEvent(evId, !curComp.ev_hidden)}>{curComp.ev_hidden ? 'Private' : 'Public'}</button>
                     <button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={() => removeEvent(evId)}>{askDelEv === evId ? 'Sure? Delete competition and all its classes' : 'Delete competition'}</button>
                 </div>)}
             {curComp && !evId && (
@@ -778,6 +792,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 </div>)}
 
             </>)}
+
+            {sub === 'setup' && judgeCard}
 
             {sub === 'create' && (<>
             <div className="bc-card"><h3 className="bc-h">New competition</h3>
@@ -805,16 +821,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 <span className="bc-muted">Classes are created in one go. Open Setup to add athletes to each one. Classes without athletes stay out of the live view.</span>
             </div>
 
-            <div className="bc-card"><h3 className="bc-h">Judge code</h3>
-                <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? 'One code for all judges and all live comps:' : 'No code yet. Judges can not get in until you set one.'}</span>
-                {jCode && <div className="bc-jcode">{jCode}</div>}
-                <div className="bc-row">
-                    <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
-                    <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setJudgeCode(jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
-                </div>
-                <label className="bc-muted bc-check"><input type="checkbox" checked={tShow} disabled={busy} onChange={(e) => { const v = e.target.checked; void act(v ? 'Timer shown in the judge console.' : 'Timer hidden in the judge console.', async () => { await db.setShowTimer(v, pin); setTShow(v); }); }} /> Display timer in judge console</label>
-                <span className="bc-muted">Judges enter this once, then pick the live comp to judge. Changing it locks out the old code.</span>
-            </div>
 
             </>)}
 
@@ -848,11 +854,11 @@ export function App() {
                 <h1 className="bc-title">Picomps</h1>
                 <div className="bc-tabs" role="tablist">
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'view' ? ' bc-tab-on' : '')} onClick={() => setTab('view')}>Results</button>
-                    <button type="button" role="tab" className={'bc-tab' + (tab === 'history' ? ' bc-tab-on' : '')} onClick={() => setTab('history')}>History</button>
+                    <button type="button" role="tab" className={'bc-tab' + (tab === 'history' ? ' bc-tab-on' : '')} onClick={() => setTab('history')}>Comps</button>
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'judge' ? ' bc-tab-on' : '')} onClick={() => setTab('judge')}>Judge</button>
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'coach' ? ' bc-tab-on' : '')} onClick={() => setTab('coach')}>Coach</button>
                 </div>
-                {tab === 'view' && <ViewTab data={data} images={images} onPick={(id) => setPick(id)} onHistory={() => setTab('history')} />}
+                {tab === 'view' && <ViewTab data={data} images={images} onPick={(id) => setPick(id)} />}
                 {tab === 'history' && <HistoryTab comps={data.comps} onOpen={(id) => { setPick(id); setTab('view'); window.scrollTo(0, 0); }} />}
                 {tab === 'judge' && <JudgeTab data={data} onPick={setPick} />}
                 {tab === 'coach' && !unlocked && (
