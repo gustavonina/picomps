@@ -1018,6 +1018,11 @@ function ProfileView(props: { personId: string; comps: Comp[]; pin: string; onBa
 
 export function App() {
     const [tab, setTab] = useState<'view' | 'history' | 'judge' | 'coach'>('view');
+    const navigate = (next: typeof tab) => {
+        if (next === tab) return;
+        setTab(next);
+        if (window.matchMedia('(max-width: 767px)').matches) window.scrollTo(0, 0);
+    };
     const [pin, setPin] = useState('');
     const [unlocked, setUnlocked] = useState(false);
     const [pinMsg, setPinMsg] = useState('');
@@ -1034,14 +1039,14 @@ export function App() {
 
     return (
         <FileCard>
-            <div className="bc-app">
+            <div className={profileId ? "bc-app" : "bc-app bc-with-primary-tabs"}>
                 <h1 className="bc-title">Picomps</h1>
                 {profileId ? <ProfileView personId={profileId} comps={data.comps} pin={pin} onBack={() => setProfileId('')} /> : (<>
-                <div className="bc-tabs" role="tablist">
-                    <button type="button" role="tab" className={'bc-tab' + (tab === 'view' ? ' bc-tab-on' : '')} onClick={() => setTab('view')}>Results</button>
-                    <button type="button" role="tab" className={'bc-tab' + (tab === 'history' ? ' bc-tab-on' : '')} onClick={() => setTab('history')}>Comps</button>
-                    <button type="button" role="tab" className={'bc-tab' + (tab === 'judge' ? ' bc-tab-on' : '')} onClick={() => setTab('judge')}>Judge</button>
-                    <button type="button" role="tab" className={'bc-tab' + (tab === 'coach' ? ' bc-tab-on' : '')} onClick={() => setTab('coach')}>Admin</button>
+                <div className="bc-tabs bc-primary-tabs" role="tablist" aria-label="Main sections">
+                    <button type="button" role="tab" aria-selected={tab === 'view'} className={'bc-tab' + (tab === 'view' ? ' bc-tab-on' : '')} onClick={() => navigate('view')}>Results</button>
+                    <button type="button" role="tab" aria-selected={tab === 'history'} className={'bc-tab' + (tab === 'history' ? ' bc-tab-on' : '')} onClick={() => navigate('history')}>Comps</button>
+                    <button type="button" role="tab" aria-selected={tab === 'judge'} className={'bc-tab' + (tab === 'judge' ? ' bc-tab-on' : '')} onClick={() => navigate('judge')}>Judge</button>
+                    <button type="button" role="tab" aria-selected={tab === 'coach'} className={'bc-tab' + (tab === 'coach' ? ' bc-tab-on' : '')} onClick={() => navigate('coach')}>Admin</button>
                 </div>
                 {tab === 'view' && <ViewTab data={data} images={images} onPick={(id) => setPick(id)} />}
                 {tab === 'history' && <HistoryTab comps={data.comps} onOpen={(id) => { setPick(id); setTab('view'); window.scrollTo(0, 0); }} />}
