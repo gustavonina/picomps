@@ -66,7 +66,6 @@ export function AddAthlete(props: { ppl: PeopleData; inComp: Set<string>; busy: 
                 <span>+ New person “{t}”</span>{sameExists && !already.length ? <small>another with this name exists</small> : null}
             </button>}
             {multi && <>
-                <span className="bc-muted">Each name becomes a new person, separated by commas or lines. Nobody is matched automatically. If a name was already in the list, merge them later in People.</span>
                 <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy} onClick={() => { props.onCreate(parts); setQ(''); }}>Add {parts.length} new people</button>
             </>}
             {!t && <span className="bc-muted">Type a few letters and pick the person, or create new ones. Use commas or new lines for several new names.</span>}
@@ -141,7 +140,6 @@ function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
             <div className="bc-card"><h3 className="bc-h">People ({ppl.people.length})</h3>
-                <span className="bc-muted">One list for all comps. Each athlete in a class points at a person here, so the same athlete in several comps is one person.</span>
                 {dupes > 0 && <span className="bc-muted">{dupes} people share a name with someone else. Check them below. Nothing is merged automatically.</span>}
                 {!ppl.ready && <span className="bc-muted">{ppl.error ? 'Could not load: ' + ppl.error : 'Loading…'}</span>}
                 <input className="bc-input" placeholder="Search people" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -168,7 +166,7 @@ function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void
                                         <input className="bc-input" inputMode="numeric" maxLength={4} placeholder="Birth year" aria-label="Birth year" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
                                     </div>
                                     <input className="bc-input" placeholder="Club (optional)" aria-label="Club" value={club} onChange={(e) => setClub(e.target.value)} />
-                                    <span className="bc-muted">Gender, birth year and club are only readable with your admin code. They are never shown in Results.</span>
+                                    <span className="bc-muted">Only visible with your admin code.</span>
                                     <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={() => save(p)}>Save</button>
                                     {mine.length > 0 && <span className="bc-muted">In: {mine.map(compOf).join(', ')}</span>}
                                     {mine.length === 0 && <span className="bc-muted">Not in any comp yet.</span>}
@@ -201,7 +199,6 @@ function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void
                     <input className="bc-input" inputMode="numeric" maxLength={4} placeholder="Birth year" aria-label="New person birth year" value={nYear} onChange={(e) => setNYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
                 </div>
                 <input className="bc-input" placeholder="Club (optional)" aria-label="New person club" value={nClub} onChange={(e) => setNClub(e.target.value)} />
-                <span className="bc-muted">Gender and birth year let the app put them in the right class when you fill a comp from people.</span>
                 <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nFirst.trim()} onClick={createFull}>Add person</button>
             </div>
         </>
@@ -336,7 +333,7 @@ export function FillFromPeople(props: { ppl: PeopleData; classes: Comp[]; season
                 <button type="button" className="bc-mini" disabled={props.busy} onClick={() => props.onSeason(props.season + 1)} aria-label="Next year">+</button>
             </div>
             {!open && <>
-                <span className="bc-muted">Adds people who fit a class of this comp by gender and birth year, either everyone in the people list or only the groups you pick. You see the list first and can remove anyone afterwards.</span>
+                <span className="bc-muted">You see the list first and can remove anyone afterwards.</span>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => setOpen(true)}>Show who fits</button>
             </>}
             {open && <>

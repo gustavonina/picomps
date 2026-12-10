@@ -336,7 +336,7 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
             <input className="bc-input bc-jin" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={4} placeholder="••••" value={input} onChange={(e) => setInput(e.target.value.replace(/\D/g, '').slice(0, 4))} onKeyDown={(e) => { if (e.key === 'Enter' && input.length === 4) void enter(); }} />
             <button type="button" className="bc-btn bc-btn-primary" disabled={busy || input.length !== 4} onClick={() => void enter()}>Open judge console</button>
             {msg && <Banner kind="error">{msg}</Banner>}
-            <span className="bc-muted">Kept in memory only. You enter it again after a reload.</span></div>
+            </div>
     );
 }
 
@@ -694,11 +694,10 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                         ? <button type="button" className={'bc-btn bc-btn-end' + (askEv === curC.event_id ? ' bc-btn-end-ask' : '')} disabled={busy} onClick={() => askStateEv(curC.event_id as string, 'past')}>{askEv === curC.event_id ? 'End?' : 'End'}</button>
                         : <button type="button" className="bc-btn bc-btn-golive" disabled={busy} onClick={() => askStateEv(curC.event_id as string, curEntry.status === 'past' ? 'setup' : 'live')}>{curEntry.status === 'past' ? 'Back to setup' : 'Set live'}</button>}
                 </div>)}
-            {locked && <span className="bc-muted">Ended and locked. Athletes and boulders can not be changed. Tap Back to setup to edit it, then Set live to run it again.</span>}
-            {curC && curC.event_id && curEntry && curEntry.status === 'setup' && <span className="bc-muted">In setup. Only you see it. Set it live when the athletes and boulders are ready.</span>}
+            {locked && <span className="bc-muted">Ended and locked. Back to setup to edit it.</span>}
+            {curC && curC.event_id && curEntry && curEntry.status === 'setup' && <span className="bc-muted">In setup. Only you see it.</span>}
             {sibs.length > 0 && <>
                 <div className="bc-row">{sibs.map((c) => <button type="button" key={c.id} className={'bc-chip' + (c.id === compId ? ' bc-chip-on' : '')} onClick={() => { props.onPick(c.id); setConfirmClear(false); setAskEnd(false); }}>{c.category} · {c.n_athletes || 0}</button>)}</div>
-                <span className="bc-muted">{sibs.length > 1 ? 'Tap a class to set it up. The number is its athletes.' : 'The number is its athletes.'}</span>
             </>}
         </div>);
     const subtabs = (
@@ -716,7 +715,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                         <input className="bc-input bc-grow" inputMode="numeric" maxLength={4} placeholder="New 4 digit code" value={jNew} onChange={(e) => setJNew(e.target.value.replace(/\D/g, '').slice(0, 4))} />
                         <button type="button" className="bc-btn bc-btn-act" disabled={busy || jNew.length !== 4} onClick={() => void act('Judge code saved. The old code stopped working.', async () => { await db.setEventJudgeCode(evId, jNew, pin); setJCode(jNew); setJNew(''); })}>Save</button>
                     </div>
-                </> : <span className="bc-muted">Pick a competition above to see its judge code. Every new competition gets its own code.</span>}
+                </> : <span className="bc-muted">Pick a competition above to see its judge code.</span>}
                 <label className="bc-muted bc-check"><input type="checkbox" checked={tShow} disabled={busy} onChange={(e) => { const v = e.target.checked; void act(v ? 'Timer shown in the judge console.' : 'Timer hidden in the judge console.', async () => { await db.setShowTimer(v, pin); setTShow(v); }); }} /> Display timer in judge console</label>
         </div>
     );
@@ -759,7 +758,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                         </div>
                         <input className="bc-input bc-bname" key={b.id + '|' + b.name} defaultValue={b.name} aria-label={'Name of boulder ' + (i + 1)} onBlur={(e) => renameB(b, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
                     </div>))}
-                {boulders.length > 0 && <span className="bc-muted">Tap a thumbnail to add or replace its photo. Edit a name in place.</span>}
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={() => addBoulders(boulders.length === 0 ? 4 : 1)}>{boulders.length === 0 ? '+ Add 4 boulders' : '+ Add boulder'}</button>
             </div>
             </>)}
@@ -777,7 +775,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                             {b.name}
                         </button>); })}
                 </div>
-                <span className="bc-muted">Tap to add or remove. Blue boulders have scores in this class and can not be removed. Scores stay separate per class.</span>
+                <span className="bc-muted">Blue boulders have scores and can not be removed.</span>
             </div>
             <div className="bc-card"><h3 className="bc-h">Wall boulders ({wall.length})</h3>
                 <span className="bc-muted">{curComp ? curComp.name : ''}: created once, shared by all its classes.</span>
@@ -849,7 +847,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
 
             {sub === 'create' && (<>
             <div className="bc-card"><h3 className="bc-h">New competition</h3>
-                <span className="bc-muted">One competition with several age classes. Boulders are created once and shared by the classes.</span>
                 <input className="bc-input" placeholder="Name, e.g. Spring cup" value={nvName} onChange={(e) => setNvName(e.target.value)} />
                 <div className="bc-seg" role="group" aria-label="Round">
                     {['Quali', 'Semi', 'Final'].map((r) => <button type="button" key={r} className={'bc-chip' + (nvRound === r ? ' bc-chip-on' : '')} aria-pressed={nvRound === r} onClick={() => setNvRound(r)}>{r}</button>)}
@@ -887,7 +884,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     </>}
                 </>}
                 <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nvName.trim() || !nvRound || !nvAges.some((a) => (nvG[a] || []).length > 0) || (nvFill && nvSrc === 'groups' && nvGroups.length === 0)} onClick={createEvent}>Create competition</button>
-                <span className="bc-muted">Classes are created in one go. If the box above is ticked, people from the People list are placed in their class. You can remove or add athletes in Setup. Classes without athletes stay out of the live view.</span>
+                <span className="bc-muted">Classes without athletes stay out of Results.</span>
             </div>
 
 
@@ -936,7 +933,7 @@ export function App() {
                             onKeyDown={(e) => { if (e.key === 'Enter') void unlock(); }} />
                         <button type="button" className="bc-btn bc-btn-primary" disabled={!pin} onClick={() => void unlock()}>Open admin tools</button>
                         {pinMsg && <Banner kind={pinMsg === 'Checking…' ? 'info' : 'error'}>{pinMsg}</Banner>}
-                        <span className="bc-muted">Kept in memory only. You enter it again after a reload.</span></div>)}
+                        </div>)}
                 {tab === 'coach' && unlocked && <CoachTab data={data} images={images} pin={pin} onPick={setPick} />}
             </div>
         </FileCard>
