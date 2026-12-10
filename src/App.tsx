@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
 import { Athlete, Boulder, Comp, Result, compLabel, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useImages, useTimer } from './hooks';
-import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, planFill, usePeople } from './people';
+import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
@@ -386,6 +386,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [nvCount, setNvCount] = useState('4');
     const [nvYear, setNvYear] = useState(new Date().getFullYear());
     const [nvFill, setNvFill] = useState(true);
+    const [nvSrc, setNvSrc] = useState<'all' | 'groups'>('all');
+    const [nvGroups, setNvGroups] = useState<string[]>([]);
     const noteRef = React.useRef('');
     const [eeFor, setEeFor] = useState('');
     const [eeName, setEeName] = useState('');
@@ -553,15 +555,15 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         const made = await db.createClasses(eid, { name, round: nvRound, round_seconds: secs }, cats, pin);
         for (let k = 0; k < count; k++) await db.addWallBoulder(eid, 'B' + (k + 1), k, pin);
         if (nvFill && made && made.length) {
-            const plan = planFill(ppl, made, nvYear);
+            const plan = planFill(ppl, made, nvYear, nvSrc === 'groups' ? groupMemberIds(ppl, nvGroups) : undefined);
             for (const x of plan.perClass) await db.addEntries(x.comp.id, x.people.map((p) => ({ name: p.name, person_id: p.id })), 0, pin);
             await ppl.reload();
             const n = plan.perClass.reduce((k, x) => k + x.people.length, 0);
-            noteRef.current = ('Filled from people: ' + n + ' added' + (plan.unplaced.length ? ', ' + plan.unplaced.length + ' skipped for missing gender or birth year' : '') + '.');
+            noteRef.current = ('Filled from ' + (nvSrc === 'groups' ? 'groups' : 'people') + ': ' + n + ' added' + (plan.unplaced.length ? ', ' + plan.unplaced.length + ' skipped (' + (nvSrc === 'groups' ? 'no class fits or missing details' : 'missing gender or birth year') + ')' : '') + '.');
         }
         if (made && made[0]) props.onPick(made[0].id);
         setSub('setup');
-        setNvName(''); setNvRound(''); setNvAges([]); setNvG({}); setNvCount('4');
+        setNvName(''); setNvRound(''); setNvAges([]); setNvG({}); setNvCount('4'); setNvSrc('all'); setNvGroups([]);
     });
     const setEventState = (eid: string, to: CompStatus) => {
         const cls = comps.filter((c) => c.event_id === eid);
@@ -873,7 +875,17 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <button type="button" className="bc-mini" onClick={() => setNvYear(nvYear + 1)} aria-label="Next year">+</button>
                 </div>
                 <label className="bc-muted bc-check"><input type="checkbox" checked={nvFill} onChange={(e) => setNvFill(e.target.checked)} /> Fill the classes with people who fit (by gender and birth year)</label>
-                <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nvName.trim() || !nvRound || !nvAges.some((a) => (nvG[a] || []).length > 0)} onClick={createEvent}>Create competition</button>
+                {nvFill && <>
+                    <div className="bc-seg" role="group" aria-label="Fill source">
+                        <button type="button" className={'bc-chip' + (nvSrc === 'all' ? ' bc-chip-on' : '')} aria-pressed={nvSrc === 'all'} onClick={() => setNvSrc('all')}>Everyone who fits</button>
+                        <button type="button" className={'bc-chip' + (nvSrc === 'groups' ? ' bc-chip-on' : '')} aria-pressed={nvSrc === 'groups'} onClick={() => setNvSrc('groups')}>Selected groups</button>
+                    </div>
+                    {nvSrc === 'groups' && <>
+                        {ppl.groups.length === 0 && <span className="bc-muted">No groups yet. Create them in Admin, People, Groups.</span>}
+                        <div className="bc-row">{ppl.groups.map((g) => { const on = nvGroups.includes(g.id); return <button type="button" key={g.id} aria-pressed={on} className={'bc-chip' + (on ? ' bc-chip-on' : '')} onClick={() => setNvGroups(on ? nvGroups.filter((x) => x !== g.id) : [...nvGroups, g.id])}>{g.name}</button>; })}</div>
+                    </>}
+                </>}
+                <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nvName.trim() || !nvRound || !nvAges.some((a) => (nvG[a] || []).length > 0) || (nvFill && nvSrc === 'groups' && nvGroups.length === 0)} onClick={createEvent}>Create competition</button>
                 <span className="bc-muted">Classes are created in one go. If the box above is ticked, people from the People list are placed in their class. You can remove or add athletes in Setup. Classes without athletes stay out of the live view.</span>
             </div>
 

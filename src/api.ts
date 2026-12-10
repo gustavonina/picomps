@@ -16,6 +16,8 @@ export const fitsClass = (cat: string, gender: string | null | undefined, year: 
     const age = season - year; return age >= b.lo && age <= b.hi && (b.g === 'Mixed' || b.g === gender);
 };
 export type Entry = { id: string; person_id: string | null; comp_id: string; comps?: { name: string; category: string; created_at: string } | null };
+export type Group = { id: string; name: string };
+export type GroupMember = { group_id: string; person_id: string };
 export const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
 export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean; ev_season?: number | null };
@@ -83,6 +85,13 @@ export const db = {
     setSeasonYear: (eventId: string, year: number, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { season_year: year }, pin }),
     createPerson: (first: string, last: string, pin: string) => request('people', { method: 'POST', body: { name: joinName(first, last), first_name: first.trim(), last_name: last.trim() }, pin, prefer: 'return=representation' }) as Promise<Person[]>,
     peoplePriv: (pin: string) => request('people_private?select=person_id,gender,birth_year,club', { pin }) as Promise<PersonPriv[]>,
+    groups: (pin: string) => request('groups?select=id,name&order=name.asc', { pin }) as Promise<Group[]>,
+    groupMembers: (pin: string) => request('group_members?select=group_id,person_id', { pin }) as Promise<GroupMember[]>,
+    createGroup: (name: string, pin: string) => request('groups', { method: 'POST', body: { name }, pin, prefer: 'return=representation' }) as Promise<Group[]>,
+    renameGroup: (id: string, name: string, pin: string) => request('groups?id=eq.' + id, { method: 'PATCH', body: { name }, pin }),
+    deleteGroup: (id: string, pin: string) => request('groups?id=eq.' + id, { method: 'DELETE', pin }),
+    addMembers: (gid: string, pids: string[], pin: string) => request('group_members?on_conflict=group_id,person_id', { method: 'POST', body: pids.map((person_id) => ({ group_id: gid, person_id })), pin, prefer: 'resolution=ignore-duplicates' }),
+    removeMember: (gid: string, pid: string, pin: string) => request('group_members?group_id=eq.' + gid + '&person_id=eq.' + pid, { method: 'DELETE', pin }),
     createPeople: (names: string[], pin: string) => request('people', { method: 'POST', body: names.map((n) => ({ name: n.trim(), ...splitName(n) })), pin, prefer: 'return=representation' }) as Promise<Person[]>,
     addEntries: (compId: string, items: { name: string; person_id: string }[], startIndex: number, pin: string) =>
         request('athletes', { method: 'POST', body: items.map((it, i) => ({ name: it.name, person_id: it.person_id, order_index: startIndex + i, comp_id: compId })), pin }),
@@ -98,6 +107,8 @@ export const db = {
             request('people_private?select=person_id,gender,birth_year,club&person_id=eq.' + fromId, { pin }) as Promise<PersonPriv[]>,
             request('people_private?select=person_id&person_id=eq.' + to.id, { pin }) as Promise<{ person_id: string }[]>]);
         if (a[0] && !b[0]) await request('people_private?on_conflict=person_id', { method: 'POST', body: { ...a[0], person_id: to.id }, pin, prefer: 'resolution=merge-duplicates' });
+        const gm = (await request('group_members?select=group_id&person_id=eq.' + fromId, { pin })) as { group_id: string }[];
+        if (gm.length) await request('group_members?on_conflict=group_id,person_id', { method: 'POST', body: gm.map((x) => ({ group_id: x.group_id, person_id: to.id })), pin, prefer: 'resolution=ignore-duplicates' });
         await request('people?id=eq.' + fromId, { method: 'DELETE', pin });
     },
     deletePerson: (id: string, pin: string) => request('people?id=eq.' + id, { method: 'DELETE', pin }),
