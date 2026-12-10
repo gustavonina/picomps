@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
-import { Athlete, Boulder, Comp, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
+import { Athlete, Boulder, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useImages, useTimer } from './hooks';
 import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
@@ -340,7 +340,7 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
     );
 }
 
-function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<string, string>; pin: string; onPick: (id: string | null) => void }) {
+function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<string, string>; pin: string; onPick: (id: string | null) => void; onProfile: (id: string) => void }) {
     const { data, pin } = props;
     const { athletes, boulders, results, comps, compId } = data;
     const curComp = comps.find((c) => c.id === compId);
@@ -750,7 +750,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
             {subtabs}
-            {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} />}
+            {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} onProfile={props.onProfile} />}
             {sub === 'setup' && picker}
             {sub === 'setup' && compId && evId && bibList.length > 0 && (
             <div className="bc-card">
@@ -940,12 +940,89 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     );
 }
 
+
+type ProfRow = { comp: Comp; rank: number; points: number; tops: number; zones: number; flashes: number };
+function ProfileView(props: { personId: string; comps: Comp[]; pin: string; onBack: () => void }) {
+    const [person, setPerson] = useState<Person | null>(null);
+    const [priv, setPriv] = useState<PersonPriv | null>(null);
+    const [rows, setRows] = useState<ProfRow[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    useState(() => { window.scrollTo(0, 0); });
+    React.useEffect(() => {
+        let dead = false;
+        (async () => {
+            try {
+                const pid = props.personId;
+                const [ps, es] = await Promise.all([db.person(pid), db.entriesFor(pid)]);
+                let pv: PersonPriv[] = [];
+                try { pv = (await db.peoplePriv(props.pin)).filter((x) => x.person_id === pid); } catch { pv = []; }
+                if (dead) return;
+                setPerson(ps[0] || null);
+                setPriv(pv[0] || null);
+                const byComp = new Map(props.comps.map((c) => [c.id, c]));
+                const pub = es.map((e) => ({ e, c: byComp.get(e.comp_id) })).filter((x): x is { e: Entry; c: Comp } => !!x.c && isPublicComp(x.c));
+                const out: ProfRow[] = [];
+                for (const { e, c } of pub) {
+                    const [as, rs] = await Promise.all([db.athletes(c.id), db.results(c.id)]);
+                    if (dead) return;
+                    const row = computeRanking(as, rs).find((r) => r.athlete.id === e.id);
+                    if (row) out.push({ comp: c, rank: row.rank, points: row.points, tops: row.tops, zones: row.zones, flashes: rs.filter((x) => x.athlete_id === e.id && x.top && x.attempts_to_top === 1).length });
+                }
+                out.sort((a, b) => (a.comp.created_at < b.comp.created_at ? -1 : 1));
+                setRows(out);
+                setError('');
+            } catch (e) { if (!dead) setError(e instanceof Error ? e.message : String(e)); }
+            if (!dead) setLoading(false);
+        })();
+        return () => { dead = true; };
+    }, [props.personId, props.pin]);
+    const totT = rows.reduce((n, r) => n + r.tops, 0);
+    const totZ = rows.reduce((n, r) => n + r.zones, 0);
+    const totF = rows.reduce((n, r) => n + r.flashes, 0);
+    const avg = rows.length ? rows.reduce((n, r) => n + r.points, 0) / rows.length : 0;
+    const det = [priv && priv.gender, priv && priv.birth_year, priv && priv.club].filter(Boolean).join(' · ');
+    return (
+        <>
+            <button type="button" className="bc-btn bc-btn-ghost" onClick={props.onBack}>← Back</button>
+            {loading && <div className="bc-card"><span className="bc-muted">Loading profile…</span></div>}
+            {error && <Banner kind="error">{error}</Banner>}
+            {!loading && !error && !person && <div className="bc-card"><Banner kind="info">This athlete is not linked to a person anymore.</Banner></div>}
+            {person && <>
+                <div className="bc-card">
+                    <h3 className="bc-h">{person.name}</h3>
+                    <span className="bc-muted">{det || 'No details yet.'}</span>
+                </div>
+                <div className="bc-card"><h3 className="bc-h">Totals</h3>
+                    <div className="bc-stats">
+                        <span><b>{rows.length}</b><small>comps</small></span>
+                        <span><b>{totT}</b><small>tops</small></span>
+                        <span><b>{totZ}</b><small>zones</small></span>
+                        <span><b>{totF}</b><small>flashes</small></span>
+                        <span><b>{avg.toFixed(1)}</b><small>avg pts</small></span>
+                    </div>
+                </div>
+                <div className="bc-card"><h3 className="bc-h">Comp history</h3>
+                    {rows.length === 0 && <span className="bc-muted">No comps yet.</span>}
+                    {rows.map((r) => (
+                        <div className="bc-list-item" key={r.comp.id}>
+                            <span className="bc-muted">#{r.rank}</span>
+                            <span className="bc-list-name">{compLabel(r.comp)}<small className="bc-sub">{new Date(r.comp.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span>
+                            <span className="bc-muted">{r.points.toFixed(1)} pts · {r.tops}t {r.zones}z</span>
+                        </div>))}
+                </div>
+            </>}
+        </>
+    );
+}
+
 export function App() {
     const [tab, setTab] = useState<'view' | 'history' | 'judge' | 'coach'>('view');
     const [pin, setPin] = useState('');
     const [unlocked, setUnlocked] = useState(false);
     const [pinMsg, setPinMsg] = useState('');
     const [pick, setPick] = useState<string | null>(null);
+    const [profileId, setProfileId] = useState('');
     const data = useCompData(3000, pick, tab === 'view');
     const images = useImages(data.boulders);
 
@@ -959,6 +1036,7 @@ export function App() {
         <FileCard>
             <div className="bc-app">
                 <h1 className="bc-title">Picomps</h1>
+                {profileId ? <ProfileView personId={profileId} comps={data.comps} pin={pin} onBack={() => setProfileId('')} /> : (<>
                 <div className="bc-tabs" role="tablist">
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'view' ? ' bc-tab-on' : '')} onClick={() => setTab('view')}>Results</button>
                     <button type="button" role="tab" className={'bc-tab' + (tab === 'history' ? ' bc-tab-on' : '')} onClick={() => setTab('history')}>Comps</button>
@@ -975,7 +1053,8 @@ export function App() {
                         <button type="button" className="bc-btn bc-btn-primary" disabled={!pin} onClick={() => void unlock()}>Open admin tools</button>
                         {pinMsg && <Banner kind={pinMsg === 'Checking…' ? 'info' : 'error'}>{pinMsg}</Banner>}
                         </div>)}
-                {tab === 'coach' && unlocked && <CoachTab data={data} images={images} pin={pin} onPick={setPick} />}
+                {tab === 'coach' && unlocked && <CoachTab data={data} images={images} pin={pin} onPick={setPick} onProfile={(id) => setProfileId(id)} />}
+                </>)}
             </div>
         </FileCard>
     );

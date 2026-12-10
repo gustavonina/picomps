@@ -73,7 +73,7 @@ export function AddAthlete(props: { ppl: PeopleData; inComp: Set<string>; busy: 
     );
 }
 
-function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void }) {
+function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void; onProfile?: (id: string) => void }) {
     const { ppl, pin } = props;
     const [q, setQ] = useState('');
     const [open, setOpen] = useState('');
@@ -166,8 +166,8 @@ function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void
                                         <input className="bc-input" inputMode="numeric" maxLength={4} placeholder="Birth year" aria-label="Birth year" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
                                     </div>
                                     <input className="bc-input" placeholder="Club (optional)" aria-label="Club" value={club} onChange={(e) => setClub(e.target.value)} />
-                                    <span className="bc-muted">Only visible with your admin code.</span>
-                                    <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={() => save(p)}>Save</button>
+                                    <span className="bc-muted">Gender, birth year and club show on the profile. Only you see profiles, in Admin.</span>
+                                    <div className="bc-row bc-nowrap"><button type="button" className="bc-btn bc-btn-primary bc-grow" disabled={busy} onClick={() => save(p)}>Save</button>{props.onProfile && <button type="button" className="bc-btn bc-btn-secondary bc-grow" onClick={() => props.onProfile!(p.id)}>View profile</button>}</div>
                                     {mine.length > 0 && <span className="bc-muted">In: {mine.map(compOf).join(', ')}</span>}
                                     {mine.length === 0 && <span className="bc-muted">Not in any comp yet.</span>}
                                     {!target && <>
@@ -180,7 +180,7 @@ function PeopleList(props: { ppl: PeopleData; pin: string; onChanged: () => void
                                             <button type="button" className="bc-btn bc-btn-primary bc-grow" disabled={busy} onClick={() => merge(p, target)}>Merge</button>
                                             <button type="button" className="bc-btn bc-btn-ghost bc-grow" onClick={() => setTarget(null)}>Cancel</button>
                                         </div></div>}
-                                    {n === 0 && <button type="button" className={'bc-btn bc-btn-end' + (askDel ? ' bc-btn-end-ask' : '')} disabled={busy} onClick={() => { if (!askDel) { setAskDel(true); setTimeout(() => setAskDel(false), 5000); return; } void act('Deleted.', async () => { await db.deletePerson(p.id, pin); setOpen(''); }); }}>{askDel ? 'Delete? Tap again' : 'Delete person'}</button>}
+                                    <button type="button" className={'bc-btn bc-btn-end' + (askDel ? ' bc-btn-end-ask' : '')} disabled={busy} onClick={() => { if (!askDel) { setAskDel(true); setTimeout(() => setAskDel(false), 5000); return; } void act('Profile deleted. Their entries keep the name in each comp.', async () => { await db.deletePerson(p.id, pin); setOpen(''); }); }}>{askDel ? 'Delete? Entries keep the name. Tap again' : 'Delete profile'}</button>
                                 </div>)}
                         </div>);
                 })}
@@ -278,7 +278,7 @@ function GroupsList(props: { ppl: PeopleData; pin: string; onChanged: () => void
     );
 }
 
-export function PeopleTab(props: { ppl: PeopleData; pin: string; onChanged: () => void }) {
+export function PeopleTab(props: { ppl: PeopleData; pin: string; onChanged: () => void; onProfile?: (id: string) => void }) {
     const [mode, setMode] = useState<'people' | 'groups'>('people');
     return (
         <>

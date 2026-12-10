@@ -101,6 +101,8 @@ export const db = {
     },
     people: () => request('people?select=id,name,first_name,last_name&order=name.asc') as Promise<Person[]>,
     peopleEntries: () => request('athletes?select=id,person_id,comp_id,comps(name,category,created_at)&order=created_at.asc') as Promise<Entry[]>,
+    entriesFor: (personId: string) => request('athletes?select=id,person_id,comp_id&person_id=eq.' + personId) as Promise<Entry[]>,
+    person: (id: string) => request('people?select=id,name,first_name,last_name&id=eq.' + id) as Promise<Person[]>,
     setSeasonYear: (eventId: string, year: number, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { season_year: year }, pin }),
     createPerson: (first: string, last: string, pin: string) => request('people', { method: 'POST', body: { name: joinName(first, last), first_name: first.trim(), last_name: last.trim() }, pin, prefer: 'return=representation' }) as Promise<Person[]>,
     peoplePriv: (pin: string) => request('people_private?select=person_id,gender,birth_year,club', { pin }) as Promise<PersonPriv[]>,

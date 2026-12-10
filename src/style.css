@@ -287,3 +287,8 @@ select.bc-input { appearance: auto; }
 .bc-planwarn { border-color: #6b5a2a; }
 .bc-planrow .bc-muted { font-size: 14px; }
 
+.bc-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: #7cb3ff; text-align: left; cursor: pointer; }
+.bc-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.bc-stats > span { flex: 1; min-width: 52px; text-align: center; background: #1a1d24; border-radius: 10px; padding: 8px 4px; }
+.bc-stats b { display: block; font-size: 17px; }
+.bc-stats small { color: #9aa0ab; font-size: 11px; }

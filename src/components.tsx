@@ -16,7 +16,7 @@ export function LiveHeader(props: { loadedAt: Date | null; error: string; isLive
     );
 }
 
-export function RankingTable(props: { rows: RankRow[] }) {
+export function RankingTable(props: { rows: RankRow[]; onAthlete?: (a: Athlete) => void }) {
     return (
         <div className="bc-table" role="table" aria-label="Standings">
             <div className="bc-tr bc-thead" role="row">
@@ -29,7 +29,7 @@ export function RankingTable(props: { rows: RankRow[] }) {
             {props.rows.map((r) => (
                 <div className="bc-tr" role="row" key={r.athlete.id}>
                     <span className="bc-td bc-rank">{r.rank}</span>
-                    <span className="bc-td bc-name">{r.athlete.name}</span>
+                    <span className="bc-td bc-name">{props.onAthlete && r.athlete.person_id ? <button type="button" className="bc-link" onClick={() => props.onAthlete!(r.athlete)}>{r.athlete.name}</button> : r.athlete.name}</span>
                     <span className="bc-td bc-num bc-strong">{r.points.toFixed(1)}</span>
                     <span className="bc-td bc-num">{r.tops}</span>
                     <span className="bc-td bc-num">{r.zones}</span>
