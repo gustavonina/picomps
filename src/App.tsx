@@ -272,7 +272,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                         <div className="bc-now2"><div className="bc-muted">{curB.name}</div></div>
                         <div className="bc-athrow">
                             <button type="button" className="bc-mini" onClick={() => { setSelA(Math.max(0, selA - 1)); timer.reset(); }} aria-label="Previous athlete">‹</button>
-                            <div className="bc-now"><b>{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
+                            <div className="bc-now"><b>{curA.bib != null ? curA.bib + ' · ' : ''}{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
                             <button type="button" className="bc-mini" onClick={() => { setSelA(Math.min(athletes.length - 1, selA + 1)); timer.reset(); }} aria-label="Next athlete">›</button>
                         </div>
                         {showTimer === true && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
@@ -424,23 +424,35 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     });
 
     const nextIdx = () => (athletes.length ? Math.max(...athletes.map((a) => a.order_index)) + 1 : 0);
+    const nextBib = async (): Promise<number | null> => {
+        if (!evId || !sibs.some((c) => c.is_active)) return null;
+        const all = await db.eventAthletes(sibs.map((c) => c.id));
+        return 1 + Math.max(0, ...all.map((a) => a.bib || 0));
+    };
     const addPeople = (list: { id: string; name: string }[]) => {
-        void act(list.length === 1 ? 'Added ' + list[0].name + '.' : 'Added ' + list.length + ' athletes.', async () => { await db.addEntries(compId, list.map((p) => ({ name: p.name, person_id: p.id })), nextIdx(), pin); await ppl.reload(); });
+        void act(list.length === 1 ? 'Added ' + list[0].name + '.' : 'Added ' + list.length + ' athletes.', async () => {
+            const bib0 = await nextBib();
+            await db.addEntries(compId, list.map((p, k) => ({ name: p.name, person_id: p.id, bib: bib0 == null ? null : bib0 + k })), nextIdx(), pin);
+            await ppl.reload();
+        });
     };
     const addNewPeople = (list: string[]) => {
         void act(list.length === 1 ? 'Added ' + list[0] + ' as a new person.' : 'Added ' + list.length + ' new people.', async () => {
+            const bib0 = await nextBib();
             const made = await db.createPeople(list, pin);
-            await db.addEntries(compId, made.map((p) => ({ name: p.name, person_id: p.id })), nextIdx(), pin);
+            await db.addEntries(compId, made.map((p, k) => ({ name: p.name, person_id: p.id, bib: bib0 == null ? null : bib0 + k })), nextIdx(), pin);
             await ppl.reload();
         });
     };
     const applyFill = (plan: FillPlan) => {
         const n = plan.perClass.reduce((k, x) => k + x.people.length, 0);
         void act('Added ' + n + ' athlete' + (n === 1 ? '' : 's') + ' from people.', async () => {
+            const bib0 = await nextBib();
+            let bibK = 0;
             for (const x of plan.perClass) {
                 const cur = await db.athletes(x.comp.id);
                 const start = cur.length ? Math.max(...cur.map((a) => a.order_index)) + 1 : 0;
-                await db.addEntries(x.comp.id, x.people.map((p) => ({ name: p.name, person_id: p.id })), start, pin);
+                await db.addEntries(x.comp.id, x.people.map((p) => ({ name: p.name, person_id: p.id, bib: bib0 == null ? null : bib0 + bibK++ })), start, pin);
             }
             await ppl.reload();
         });
@@ -576,6 +588,12 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 const off = cls.filter((c) => c.is_active && !ready.includes(c)).map((c) => c.id);
                 if (off.length) await db.setEventLive(off, false, pin);
                 await db.setEventStatus(eid, 'live', pin);
+                const lists: Athlete[][] = [];
+                for (const c of cls) lists.push(await db.athletes(c.id));
+                let nextBib = 1 + Math.max(0, ...lists.flat().map((a) => a.bib || 0));
+                const updates: { id: string; bib: number }[] = [];
+                for (const l of lists) for (const a of l) if (a.bib == null) updates.push({ id: a.id, bib: nextBib++ });
+                if (updates.length) await db.assignBibs(updates, pin);
             });
             return;
         }
@@ -679,6 +697,15 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const curKey = curC ? (curC.event_id ? 'e:' + curC.event_id : curC.id) : '';
     const curEntry = entries.find((e) => e.key === curKey);
     const sibs = curC && curC.event_id ? comps.filter((c) => c.event_id === curC.event_id) : [];
+    const [bibList, setBibList] = useState<Athlete[]>([]);
+    const [bibOpen, setBibOpen] = useState(false);
+    React.useEffect(() => {
+        let dead = false;
+        if (!evId) { setBibList([]); return; }
+        void db.eventAthletes(sibs.map((c) => c.id)).then((all) => { if (!dead) setBibList(all.filter((a) => a.bib != null).sort((x, y) => (x.bib || 0) - (y.bib || 0))); });
+        return () => { dead = true; };
+    }, [evId, compId, athletes, comps]); // eslint-disable-line react-hooks/exhaustive-deps
+    const catOf = (cid: string) => { const c = comps.find((x) => x.id === cid); return c ? c.category : ''; };
     const locked = !!(curC && curC.event_id && curEntry && curEntry.status === 'past');
     const stLabel: Record<CompStatus, string> = { setup: 'Setup', live: 'Live', past: 'Past' };
     const picker = comps.length > 0 && (
@@ -725,6 +752,20 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             {subtabs}
             {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} />}
             {sub === 'setup' && picker}
+            {sub === 'setup' && compId && evId && bibList.length > 0 && (
+            <div className="bc-card">
+                <div className="bc-row" style={{ justifyContent: 'space-between' }}>
+                    <h3 className="bc-h">Bib list ({bibList.length})</h3>
+                    <button type="button" className="bc-mini" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} aria-expanded={bibOpen} aria-label={bibOpen ? 'Hide bib list' : 'Show bib list'} onClick={() => setBibOpen(!bibOpen)}>
+                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ display: 'block' }}><path d={bibOpen ? 'M2 8 L6 4 L10 8' : 'M2 4 L6 8 L10 4'} stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                </div>
+                {bibOpen && bibList.map((a) => (
+                    <div className="bc-list-item" key={a.id}>
+                        <span className="bc-muted">{a.bib}</span><span className="bc-list-name">{a.name}</span>
+                        <span className="bc-muted">{catOf(a.comp_id || '')}</span>
+                    </div>))}
+            </div>)}
             {sub === 'setup' && comps.length === 0 && <Banner kind="info">No comps yet. Create one under Comps.</Banner>}
 
 

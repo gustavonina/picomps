@@ -4,7 +4,7 @@ const KEY = 'sb_publishable_KAR5EUyvbk7rZRCO1Y1l7Q_IQmf5IIV';
 const BUCKET = 'boulder-images';
 export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-simulator';
 
-export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null };
+export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null; bib?: number | null; comp_id?: string };
 export type Person = { id: string; name: string; first_name: string; last_name: string };
 export const splitName = (full: string) => { const w = full.trim().split(/\s+/).filter(Boolean); if (w.length < 2) return { first_name: w[0] || '', last_name: '' }; return { first_name: w.slice(0, -1).join(' '), last_name: w[w.length - 1] }; };
 export const joinName = (f: string, l: string) => (f.trim() + ' ' + l.trim()).trim();
@@ -81,7 +81,24 @@ export const db = {
             }
         }
     },
-    athletes: (compId: string) => request('athletes?select=id,name,order_index,person_id&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
+    athletes: async (compId: string) => {
+        try {
+            return (await request('athletes?select=id,name,order_index,person_id,bib&order=order_index.asc' + cf(compId))) as Athlete[];
+        } catch {
+            return (await request('athletes?select=id,name,order_index,person_id&order=order_index.asc' + cf(compId))) as Athlete[];
+        }
+    },
+    eventAthletes: async (compIds: string[]) => {
+        if (!compIds.length) return [] as Athlete[];
+        try {
+            return (await request('athletes?select=id,name,order_index,person_id,bib,comp_id&order=order_index.asc&comp_id=in.(' + compIds.join(',') + ')')) as Athlete[];
+        } catch {
+            return [] as Athlete[];
+        }
+    },
+    assignBibs: async (updates: { id: string; bib: number }[], pin: string) => {
+        for (const u of updates) await request('athletes?id=eq.' + u.id, { method: 'PATCH', body: { bib: u.bib }, pin });
+    },
     people: () => request('people?select=id,name,first_name,last_name&order=name.asc') as Promise<Person[]>,
     peopleEntries: () => request('athletes?select=id,person_id,comp_id,comps(name,category,created_at)&order=created_at.asc') as Promise<Entry[]>,
     setSeasonYear: (eventId: string, year: number, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { season_year: year }, pin }),
@@ -95,8 +112,8 @@ export const db = {
     addMembers: (gid: string, pids: string[], pin: string) => request('group_members?on_conflict=group_id,person_id', { method: 'POST', body: pids.map((person_id) => ({ group_id: gid, person_id })), pin, prefer: 'resolution=ignore-duplicates' }),
     removeMember: (gid: string, pid: string, pin: string) => request('group_members?group_id=eq.' + gid + '&person_id=eq.' + pid, { method: 'DELETE', pin }),
     createPeople: (names: string[], pin: string) => request('people', { method: 'POST', body: names.map((n) => ({ name: n.trim(), ...splitName(n) })), pin, prefer: 'return=representation' }) as Promise<Person[]>,
-    addEntries: (compId: string, items: { name: string; person_id: string }[], startIndex: number, pin: string) =>
-        request('athletes', { method: 'POST', body: items.map((it, i) => ({ name: it.name, person_id: it.person_id, order_index: startIndex + i, comp_id: compId })), pin }),
+    addEntries: (compId: string, items: { name: string; person_id: string; bib?: number | null }[], startIndex: number, pin: string) =>
+        request('athletes', { method: 'POST', body: items.map((it, i) => ({ name: it.name, person_id: it.person_id, order_index: startIndex + i, comp_id: compId, bib: it.bib == null ? null : it.bib })), pin }),
     renamePerson: async (id: string, first_name: string, last_name: string, pin: string) => {
         const name = joinName(first_name, last_name);
         await request('people?id=eq.' + id, { method: 'PATCH', body: { name, first_name: first_name.trim(), last_name: last_name.trim() }, pin });
