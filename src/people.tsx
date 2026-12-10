@@ -238,7 +238,6 @@ function GroupsList(props: { ppl: PeopleData; pin: string; onChanged: () => void
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
             <div className="bc-card"><h3 className="bc-h">Groups ({ppl.groups.length})</h3>
-                <span className="bc-muted">A group is a named list of people, for example an age class or a training group. A person can be in several groups. Groups are only visible to you. Filling a comp from groups is done in Create and in Setup.</span>
                 {ppl.groups.length === 0 && <span className="bc-muted">No groups yet. Create one below.</span>}
                 {ppl.groups.map((g) => {
                     const on = open === g.id; const ms = membersOf(g.id);
