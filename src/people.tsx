@@ -68,7 +68,7 @@ export function AddAthlete(props: { ppl: PeopleData; inComp: Set<string>; busy: 
             {multi && <>
                 <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy} onClick={() => { props.onCreate(parts); setQ(''); }}>Add {parts.length} new people</button>
             </>}
-            {!t && <span className="bc-muted">Type a few letters and pick the person, or create new ones. Use commas or new lines for several new names.</span>}
+            {!t && <span className="bc-muted">Use commas or new lines for several new names.</span>}
         </>
     );
 }
