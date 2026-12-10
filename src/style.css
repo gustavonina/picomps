@@ -11,6 +11,7 @@ html, body, #root { margin: 0; min-height: 100%; background: #0e1014; color: #f1
 .bc-h { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #9aa0ab; margin: 0; font-weight: 600; }
 .bc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bc-input, .bc-textarea { width: 100%; box-sizing: border-box; background: #0e1014; border: 1px solid #2c3140; border-radius: 12px; color: #f1f2f4; font: inherit; padding: 12px; min-height: 44px; }
+textarea.bc-input { resize: none; }
 .bc-textarea { min-height: 96px; resize: vertical; }
 .bc-btn { min-height: 44px; border-radius: 12px; border: 1px solid transparent; padding: 0 18px; font: inherit; font-weight: 600; cursor: pointer; }
 .bc-btn:disabled { opacity: .4; cursor: default; }
