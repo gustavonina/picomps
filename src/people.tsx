@@ -45,35 +45,31 @@ const compOf = (e: Entry) => (e.comps ? e.comps.name + ' · ' + e.comps.category
 export function AddAthlete(props: { ppl: PeopleData; inComp: Set<string>; busy: boolean; onAddPeople: (p: Person[]) => void; onCreate: (names: string[]) => void }) {
     const { ppl } = props;
     const [q, setQ] = useState('');
-    const [bulk, setBulk] = useState(false);
-    const [many, setMany] = useState('');
     const t = q.trim();
-    const matches = t ? ppl.people.filter((p) => !props.inComp.has(p.id) && norm(p.name).includes(norm(t))).slice(0, 6) : [];
-    const already = t ? ppl.people.filter((p) => props.inComp.has(p.id) && norm(p.name) === norm(t)) : [];
-    const sameExists = t ? ppl.people.some((p) => norm(p.name) === norm(t)) : false;
+    const parts = t ? t.split(/\n|,/).map((s) => s.trim()).filter(Boolean) : [];
+    const multi = parts.length > 1;
+    const matches = t && !multi ? ppl.people.filter((p) => !props.inComp.has(p.id) && norm(p.name).includes(norm(t))).slice(0, 6) : [];
+    const already = t && !multi ? ppl.people.filter((p) => props.inComp.has(p.id) && norm(p.name) === norm(t)) : [];
+    const sameExists = t && !multi ? ppl.people.some((p) => norm(p.name) === norm(t)) : false;
     const count = (id: string) => ppl.entries.filter((e) => e.person_id === id).length;
     if (!ppl.ready) return <span className="bc-muted">{ppl.error ? 'Could not load the people list: ' + ppl.error : 'Loading people…'}</span>;
     return (
         <>
-            {!bulk && <>
-                <input className="bc-input" placeholder="Add athlete: type a name" aria-label="Add athlete by name" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-                {matches.map((p) => (
-                    <button type="button" key={p.id} className="bc-sugg" disabled={props.busy} onClick={() => { props.onAddPeople([p]); setQ(''); }}>
-                        <span><b>{p.name}</b>{detail(ppl.priv[p.id]) ? <small> · {detail(ppl.priv[p.id])}</small> : null}<small className="bc-sub">Last in {where(ppl.entries, p.id)}</small></span>
-                        <small>Add</small>
-                    </button>))}
-                {already.length > 0 && <span className="bc-muted">{already[0].name} is already in this class.</span>}
-                {t && <button type="button" className="bc-sugg bc-sugg-new" disabled={props.busy} onClick={() => { props.onCreate([t]); setQ(''); }}>
-                    <span>+ New person “{t}”</span>{sameExists && !already.length ? <small>another with this name exists</small> : null}
-                </button>}
-                {!t && <span className="bc-muted">Type a few letters. Pick the person if they are in the list, or create a new one (first and last name).</span>}
+            <textarea className="bc-input" rows={t.includes('\n') ? Math.min(parts.length + 1, 6) : 1} placeholder="Add athlete: type a name" aria-label="Add athlete by name" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+            {matches.map((p) => (
+                <button type="button" key={p.id} className="bc-sugg" disabled={props.busy} onClick={() => { props.onAddPeople([p]); setQ(''); }}>
+                    <span><b>{p.name}</b>{detail(ppl.priv[p.id]) ? <small> · {detail(ppl.priv[p.id])}</small> : null}<small className="bc-sub">Last in {where(ppl.entries, p.id)}</small></span>
+                    <small>Add</small>
+                </button>))}
+            {already.length > 0 && <span className="bc-muted">{already[0].name} is already in this class.</span>}
+            {t && !multi && <button type="button" className="bc-sugg bc-sugg-new" disabled={props.busy} onClick={() => { props.onCreate([t]); setQ(''); }}>
+                <span>+ New person “{t}”</span>{sameExists && !already.length ? <small>another with this name exists</small> : null}
+            </button>}
+            {multi && <>
+                <span className="bc-muted">Each name becomes a new person, separated by commas or lines. Nobody is matched automatically. If a name was already in the list, merge them later in People.</span>
+                <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy} onClick={() => { props.onCreate(parts); setQ(''); }}>Add {parts.length} new people</button>
             </>}
-            {bulk && <>
-                <textarea className="bc-textarea" placeholder="New names, one per line" value={many} onChange={(e) => setMany(e.target.value)} />
-                <span className="bc-muted">Each line becomes a new person. Nobody is matched automatically. If a name was already in the list, merge them later in People.</span>
-                <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy || !many.trim()} onClick={() => { const l = many.split(/\n|,/).map((s) => s.trim()).filter(Boolean); if (l.length) { props.onCreate(l); setMany(''); } }}>Add as new people</button>
-            </>}
-            <button type="button" className="bc-btn bc-btn-ghost" onClick={() => setBulk(!bulk)}>{bulk ? 'Add one by one' : 'Paste several new names'}</button>
+            {!t && <span className="bc-muted">Type a few letters and pick the person, or create new ones. Use commas or new lines for several new names.</span>}
         </>
     );
 }
@@ -358,7 +354,6 @@ export function FillFromPeople(props: { ppl: PeopleData; classes: Comp[]; season
                     {plan.already.length > 0 && <div className="bc-planrow"><span><b>Already in this comp</b> · {plan.already.length}</span><span className="bc-muted">Skipped.</span></div>}
                     {plan.unplaced.length > 0 && <div className="bc-planrow bc-planwarn"><span><b>{src === 'groups' ? 'Not placed' : 'Missing details'}</b> · {plan.unplaced.length}</span><span className="bc-muted">{plan.unplaced.map((u) => u.p.name + ' (' + u.why + ')').join(', ')}. Not added. Fix them in People, or add them by hand.</span></div>}
                     {total === 0 && <span className="bc-muted">Nobody to add.</span>}
-                    <span className="bc-muted">U13 is 11 and 12, U15 is 13 and 14, and so on. Open, 15+ and Masters are never filled automatically.</span>
                 </>}
                 <div className="bc-row bc-nowrap">
                     <button type="button" className="bc-btn bc-btn-primary bc-grow" disabled={props.busy || total === 0 || (src === 'groups' && sel.length === 0)} onClick={() => { props.onApply(plan); setOpen(false); }}>Add {total} {total === 1 ? 'athlete' : 'athletes'}</button>
