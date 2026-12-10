@@ -282,3 +282,6 @@ select.bc-input { appearance: auto; }
 .bc-pedit { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #232731; border-radius: 12px; background: #0e1014; }
 .bc-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #2c3140; border-radius: 12px; }
 .bc-sugg .bc-sub { display: block; font-size: 13px; margin-top: 2px; }
+.bc-planrow { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #232731; border-radius: 12px; background: #0e1014; font-size: 16px; }
+.bc-planwarn { border-color: #6b5a2a; }
+.bc-planrow .bc-muted { font-size: 14px; }

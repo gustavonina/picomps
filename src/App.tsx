@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
-import { Athlete, Boulder, Comp, Result, compLabel, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
+import { Athlete, Boulder, Comp, Result, compLabel, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useImages, useTimer } from './hooks';
-import { AddAthlete, PeopleTab, usePeople } from './people';
+import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
@@ -384,6 +384,9 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [nvAges, setNvAges] = useState<string[]>([]);
     const [nvG, setNvG] = useState<Record<string, string[]>>({});
     const [nvCount, setNvCount] = useState('4');
+    const [nvYear, setNvYear] = useState(new Date().getFullYear());
+    const [nvFill, setNvFill] = useState(true);
+    const noteRef = React.useRef('');
     const [eeFor, setEeFor] = useState('');
     const [eeName, setEeName] = useState('');
     const [eeRound, setEeRound] = useState('');
@@ -406,7 +409,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const act = async (label: string, fn: () => Promise<unknown>) => {
         setBusy(true);
         data.noteWrite();
-        try { await fn(); await data.refresh(); await loadWall(); setMsg({ kind: 'ok', text: label }); }
+        try { await fn(); await data.refresh(); await loadWall(); setMsg({ kind: 'ok', text: label + (noteRef.current ? ' ' + noteRef.current : '') }); noteRef.current = ''; }
         catch (e) { setMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) }); }
         setBusy(false);
     };
@@ -425,6 +428,17 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         void act(list.length === 1 ? 'Added ' + list[0] + ' as a new person.' : 'Added ' + list.length + ' new people.', async () => {
             const made = await db.createPeople(list, pin);
             await db.addEntries(compId, made.map((p) => ({ name: p.name, person_id: p.id })), nextIdx(), pin);
+            await ppl.reload();
+        });
+    };
+    const applyFill = (plan: FillPlan) => {
+        const n = plan.perClass.reduce((k, x) => k + x.people.length, 0);
+        void act('Added ' + n + ' athlete' + (n === 1 ? '' : 's') + ' from people.', async () => {
+            for (const x of plan.perClass) {
+                const cur = await db.athletes(x.comp.id);
+                const start = cur.length ? Math.max(...cur.map((a) => a.order_index)) + 1 : 0;
+                await db.addEntries(x.comp.id, x.people.map((p) => ({ name: p.name, person_id: p.id })), start, pin);
+            }
             await ppl.reload();
         });
     };
@@ -533,11 +547,18 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         if (!cats.length) throw new Error('Pick at least one age and gender.');
         const count = Math.max(0, Math.min(30, parseInt(nvCount, 10) || 0));
         const secs = roundSeconds(nvRound);
-        const ev = await db.createEvent({ name, round: nvRound, round_seconds: secs }, pin);
+        const ev = await db.createEvent({ name, round: nvRound, round_seconds: secs, season_year: nvYear }, pin);
         const eid = ev && ev[0] ? ev[0].id : '';
         if (!eid) throw new Error('The competition was not created.');
         const made = await db.createClasses(eid, { name, round: nvRound, round_seconds: secs }, cats, pin);
         for (let k = 0; k < count; k++) await db.addWallBoulder(eid, 'B' + (k + 1), k, pin);
+        if (nvFill && made && made.length) {
+            const plan = planFill(ppl, made, nvYear);
+            for (const x of plan.perClass) await db.addEntries(x.comp.id, x.people.map((p) => ({ name: p.name, person_id: p.id })), 0, pin);
+            await ppl.reload();
+            const n = plan.perClass.reduce((k, x) => k + x.people.length, 0);
+            noteRef.current = ('Filled from people: ' + n + ' added' + (plan.unplaced.length ? ', ' + plan.unplaced.length + ' skipped for missing gender or birth year' : '') + '.');
+        }
         if (made && made[0]) props.onPick(made[0].id);
         setSub('setup');
         setNvName(''); setNvRound(''); setNvAges([]); setNvG({}); setNvCount('4');
@@ -707,6 +728,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
 
 
             {sub === 'setup' && compId && (<>
+            {evId && !locked && sibs.length > 0 && curC && <FillFromPeople ppl={ppl} classes={sibs} season={seasonOf(curC)} busy={busy} onSeason={(y) => void act('Season year set to ' + y + '.', () => db.setSeasonYear(evId, y, pin))} onApply={applyFill} />}
             <div className="bc-card"><h3 className="bc-h">Athletes ({athletes.length})</h3>
                 {athletes.map((a, i) => (
                     <div className="bc-list-item" key={a.id}>
@@ -844,8 +866,15 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <span className="bc-muted bc-grow">Boulders on the wall</span>
                     <input className="bc-input" style={{ width: 80 }} inputMode="numeric" value={nvCount} onChange={(e) => setNvCount(e.target.value.replace(/\D/g, '').slice(0, 2))} aria-label="Boulders on the wall" />
                 </div>
+                <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
+                    <span className="bc-muted bc-grow">Season year (for ages)</span>
+                    <button type="button" className="bc-mini" onClick={() => setNvYear(nvYear - 1)} aria-label="Previous year">−</button>
+                    <b style={{ minWidth: 48, textAlign: 'center' }}>{nvYear}</b>
+                    <button type="button" className="bc-mini" onClick={() => setNvYear(nvYear + 1)} aria-label="Next year">+</button>
+                </div>
+                <label className="bc-muted bc-check"><input type="checkbox" checked={nvFill} onChange={(e) => setNvFill(e.target.checked)} /> Fill the classes with people who fit (by gender and birth year)</label>
                 <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nvName.trim() || !nvRound || !nvAges.some((a) => (nvG[a] || []).length > 0)} onClick={createEvent}>Create competition</button>
-                <span className="bc-muted">Classes are created in one go. Open Setup to add athletes to each one. Classes without athletes stay out of the live view.</span>
+                <span className="bc-muted">Classes are created in one go. If the box above is ticked, people from the People list are placed in their class. You can remove or add athletes in Setup. Classes without athletes stay out of the live view.</span>
             </div>
 
 

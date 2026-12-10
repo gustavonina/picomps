@@ -1,6 +1,6 @@
 // People: one list of athletes shared by all comps. Used by Admin > People and by the add-athlete card in Setup.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Entry, Person, PersonPriv, db, joinName, norm } from './api';
+import { Comp, Entry, Person, PersonPriv, db, fitsClass, joinName, norm } from './api';
 import { Banner } from './components';
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
@@ -87,7 +87,11 @@ export function PeopleTab(props: { ppl: PeopleData; pin: string; onChanged: () =
     const [mergeQ, setMergeQ] = useState('');
     const [target, setTarget] = useState<Person | null>(null);
     const [askDel, setAskDel] = useState(false);
-    const [newName, setNewName] = useState('');
+    const [nFirst, setNFirst] = useState('');
+    const [nLast, setNLast] = useState('');
+    const [nGender, setNGender] = useState('');
+    const [nYear, setNYear] = useState('');
+    const [nClub, setNClub] = useState('');
 
     const act = async (label: string, fn: () => Promise<unknown>) => {
         setBusy(true);
@@ -122,11 +126,16 @@ export function PeopleTab(props: { ppl: PeopleData; pin: string; onChanged: () =
         if (ppl.entries.some((e) => e.person_id === to.id && a.has(e.comp_id))) { setMsg({ kind: 'error', text: from.name + ' and ' + to.name + ' are in the same class of one comp. Remove one of them there first, then merge.' }); setTarget(null); return; }
         void act('Merged into ' + to.name + '.', async () => { await db.mergePeople(from.id, to, pin); setOpen(''); setTarget(null); });
     };
-    const create = () => {
-        const n = newName.trim(); if (!n) return;
-        void act('Added ' + n + '.', async () => { await db.createPeople([n], pin); setNewName(''); });
+    const createFull = () => {
+        const y = nYear.trim() ? parseInt(nYear, 10) : null;
+        if (y !== null && (y < 1940 || y > 2030)) { setMsg({ kind: 'error', text: 'Birth year looks wrong. Use four digits, like 2012.' }); return; }
+        const label = joinName(nFirst, nLast);
+        void act('Added ' + label + '.', async () => {
+            const made = await db.createPerson(nFirst, nLast, pin);
+            if (made[0] && (nGender || y || nClub.trim())) await db.savePriv({ person_id: made[0].id, gender: nGender || null, birth_year: y, club: nClub.trim() || null }, pin);
+            setNFirst(''); setNLast(''); setNGender(''); setNYear(''); setNClub('');
+        });
     };
-
     return (
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
@@ -181,10 +190,68 @@ export function PeopleTab(props: { ppl: PeopleData; pin: string; onChanged: () =
             </div>
             <div className="bc-card"><h3 className="bc-h">New person</h3>
                 <div className="bc-row bc-nowrap">
-                    <input className="bc-input bc-grow" placeholder="First and last name" aria-label="New person full name"  value={newName} onChange={(e) => setNewName(e.target.value)} />
-                    <button type="button" className="bc-btn bc-btn-act" disabled={busy || !newName.trim()} onClick={create}>Add</button>
+                    <input className="bc-input" placeholder="First name" aria-label="New person first name" value={nFirst} onChange={(e) => setNFirst(e.target.value)} />
+                    <input className="bc-input" placeholder="Last name" aria-label="New person last name" value={nLast} onChange={(e) => setNLast(e.target.value)} />
                 </div>
+                <div className="bc-row bc-nowrap">
+                    <select className="bc-input" aria-label="New person gender" value={nGender} onChange={(e) => setNGender(e.target.value)}>
+                        <option value="">Gender</option><option value="F">F</option><option value="M">M</option>
+                    </select>
+                    <input className="bc-input" inputMode="numeric" maxLength={4} placeholder="Birth year" aria-label="New person birth year" value={nYear} onChange={(e) => setNYear(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+                </div>
+                <input className="bc-input" placeholder="Club (optional)" aria-label="New person club" value={nClub} onChange={(e) => setNClub(e.target.value)} />
+                <span className="bc-muted">Gender and birth year let the app put them in the right class when you fill a comp from people.</span>
+                <button type="button" className="bc-btn bc-btn-primary" disabled={busy || !nFirst.trim()} onClick={createFull}>Add person</button>
             </div>
         </>
+    );
+}
+
+// Fill classes from the people list: each person goes to the class that fits their gender and birth year in the comp's season year.
+export type FillPlan = { perClass: { comp: Comp; people: Person[] }[]; already: Person[]; unplaced: { p: Person; why: string }[] };
+export function planFill(ppl: PeopleData, classes: Comp[], season: number): FillPlan {
+    const classIds = new Set(classes.map((c) => c.id));
+    const inEvent = new Set(ppl.entries.filter((e) => classIds.has(e.comp_id) && e.person_id).map((e) => e.person_id as string));
+    const per: Record<string, Person[]> = {}; const already: Person[] = []; const unplaced: { p: Person; why: string }[] = [];
+    for (const p of ppl.people) {
+        if (inEvent.has(p.id)) { already.push(p); continue; }
+        const pv = ppl.priv[p.id];
+        const ok = pv && pv.gender && pv.birth_year ? classes.filter((c) => fitsClass(c.category, pv.gender, pv.birth_year, season)) : [];
+        const best = ok.find((c) => !/Mixed$/.test(c.category)) || ok[0];
+        if (best) { (per[best.id] = per[best.id] || []).push(p); continue; }
+        // People who simply do not belong to any class of this comp are not listed. Only people with missing details are.
+        if (!pv || !pv.gender || !pv.birth_year) unplaced.push({ p, why: !pv || (!pv.gender && !pv.birth_year) ? 'no gender or birth year' : !pv.gender ? 'no gender' : 'no birth year' });
+    }
+    return { perClass: classes.filter((c) => per[c.id]).map((c) => ({ comp: c, people: per[c.id] })), already, unplaced };
+}
+
+export function FillFromPeople(props: { ppl: PeopleData; classes: Comp[]; season: number; busy: boolean; onSeason: (y: number) => void; onApply: (plan: FillPlan) => void }) {
+    const [open, setOpen] = useState(false);
+    const plan = planFill(props.ppl, props.classes, props.season);
+    const total = plan.perClass.reduce((n, x) => n + x.people.length, 0);
+    return (
+        <div className="bc-card"><h3 className="bc-h">Fill from people</h3>
+            <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
+                <span className="bc-muted bc-grow">Season year (ages are counted in this year)</span>
+                <button type="button" className="bc-mini" disabled={props.busy} onClick={() => props.onSeason(props.season - 1)} aria-label="Previous year">−</button>
+                <b style={{ minWidth: 48, textAlign: 'center' }}>{props.season}</b>
+                <button type="button" className="bc-mini" disabled={props.busy} onClick={() => props.onSeason(props.season + 1)} aria-label="Next year">+</button>
+            </div>
+            {!open && <>
+                <span className="bc-muted">Adds everyone from the people list who fits a class of this comp by gender and birth year. You see the list first and can remove anyone afterwards.</span>
+                <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => setOpen(true)}>Show who fits</button>
+            </>}
+            {open && <>
+                {plan.perClass.map((x) => <div key={x.comp.id} className="bc-planrow"><span><b>{x.comp.category}</b> · {x.people.length}</span><span className="bc-muted">{x.people.map((p) => p.name).join(', ')}</span></div>)}
+                {plan.already.length > 0 && <div className="bc-planrow"><span><b>Already in this comp</b> · {plan.already.length}</span><span className="bc-muted">Skipped.</span></div>}
+                {plan.unplaced.length > 0 && <div className="bc-planrow bc-planwarn"><span><b>Missing details</b> · {plan.unplaced.length}</span><span className="bc-muted">{plan.unplaced.map((u) => u.p.name + ' (' + u.why + ')').join(', ')}. Not added. Fix them in People, or add them by hand.</span></div>}
+                {total === 0 && <span className="bc-muted">Nobody to add.</span>}
+                <span className="bc-muted">U13 is 11 and 12, U15 is 13 and 14, and so on. Open, 15+ and Masters are never filled automatically.</span>
+                <div className="bc-row bc-nowrap">
+                    <button type="button" className="bc-btn bc-btn-primary bc-grow" disabled={props.busy || total === 0} onClick={() => { props.onApply(plan); setOpen(false); }}>Add {total} {total === 1 ? 'athlete' : 'athletes'}</button>
+                    <button type="button" className="bc-btn bc-btn-ghost bc-grow" onClick={() => setOpen(false)}>Cancel</button>
+                </div>
+            </>}
+        </div>
     );
 }

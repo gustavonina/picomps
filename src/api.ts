@@ -9,10 +9,17 @@ export type Person = { id: string; name: string; first_name: string; last_name: 
 export const splitName = (full: string) => { const w = full.trim().split(/\s+/).filter(Boolean); if (w.length < 2) return { first_name: w[0] || '', last_name: '' }; return { first_name: w.slice(0, -1).join(' '), last_name: w[w.length - 1] }; };
 export const joinName = (f: string, l: string) => (f.trim() + ' ' + l.trim()).trim();
 export type PersonPriv = { person_id: string; gender: string | null; birth_year: number | null; club: string | null };
+// Age class rule: age = season year minus birth year. U9 = 8 and under, U11 = 9-10, U13 = 11-12, U15 = 13-14, U17 = 15-16, U19 = 17-18.
+export const classBand = (cat: string) => { const m = /^U(\d+) (M|F|Mixed)$/.exec(cat); if (!m) return null; const n = parseInt(m[1], 10); return { lo: n === 9 ? 0 : n - 2, hi: n - 1, g: m[2] }; };
+export const fitsClass = (cat: string, gender: string | null | undefined, year: number | null | undefined, season: number) => {
+    const b = classBand(cat); if (!b || !gender || !year) return false;
+    const age = season - year; return age >= b.lo && age <= b.hi && (b.g === 'Mixed' || b.g === gender);
+};
 export type Entry = { id: string; person_id: string | null; comp_id: string; comps?: { name: string; category: string; created_at: string } | null };
 export const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
-export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean };
+export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean; ev_season?: number | null };
+export const seasonOf = (c: { ev_season?: number | null; created_at: string }) => c.ev_season || new Date(c.created_at).getFullYear();
 export type Result = {
     id?: string;
     comp_id?: string;
@@ -59,8 +66,8 @@ const cf = (compId: string) => '&comp_id=eq.' + encodeURIComponent(compId);
 export const db = {
     comps: async () => {
         try {
-            const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count),events(status,hidden)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean } | null })[];
-            return rows.map((r) => { const { athletes, events, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0, ev_status: events ? events.status : undefined, ev_hidden: events ? !!events.hidden : false } as Comp; });
+            const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count),events(status,hidden,season_year)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean; season_year?: number | null } | null })[];
+            return rows.map((r) => { const { athletes, events, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0, ev_status: events ? events.status : undefined, ev_hidden: events ? !!events.hidden : false, ev_season: events ? events.season_year || null : null } as Comp; });
         } catch {
             try {
                 const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[] })[];
@@ -73,6 +80,8 @@ export const db = {
     athletes: (compId: string) => request('athletes?select=id,name,order_index,person_id&order=order_index.asc' + cf(compId)) as Promise<Athlete[]>,
     people: () => request('people?select=id,name,first_name,last_name&order=name.asc') as Promise<Person[]>,
     peopleEntries: () => request('athletes?select=id,person_id,comp_id,comps(name,category,created_at)&order=created_at.asc') as Promise<Entry[]>,
+    setSeasonYear: (eventId: string, year: number, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { season_year: year }, pin }),
+    createPerson: (first: string, last: string, pin: string) => request('people', { method: 'POST', body: { name: joinName(first, last), first_name: first.trim(), last_name: last.trim() }, pin, prefer: 'return=representation' }) as Promise<Person[]>,
     peoplePriv: (pin: string) => request('people_private?select=person_id,gender,birth_year,club', { pin }) as Promise<PersonPriv[]>,
     createPeople: (names: string[], pin: string) => request('people', { method: 'POST', body: names.map((n) => ({ name: n.trim(), ...splitName(n) })), pin, prefer: 'return=representation' }) as Promise<Person[]>,
     addEntries: (compId: string, items: { name: string; person_id: string }[], startIndex: number, pin: string) =>
@@ -99,7 +108,7 @@ export const db = {
         }
         return (await request('boulders?select=id,name,image_path,order_index&order=order_index.asc' + cf(compId))) as Boulder[];
     },
-    createEvent: (e: { name: string; round: string; round_seconds: number }, pin: string) =>
+    createEvent: (e: { name: string; round: string; round_seconds: number; season_year?: number }, pin: string) =>
         request('events', { method: 'POST', body: e, pin, prefer: 'return=representation' }) as Promise<{ id: string }[]>,
     createClasses: (eventId: string, e: { name: string; round: string; round_seconds: number }, cats: string[], pin: string) =>
         request('comps', { method: 'POST', body: cats.map((category) => ({ ...e, category, is_active: false, event_id: eventId })), pin, prefer: 'return=representation' }) as Promise<Comp[]>,
