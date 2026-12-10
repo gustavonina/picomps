@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Athlete, Boulder, Comp, Result, db, fetchImageDataURL } from './api';
+import { Athlete, Boulder, Comp, Result, db, fetchImageDataURL, isPublicComp } from './api';
 import { DEMO, demoAthletes, demoBoulders, demoImages, demoResults } from './demoData';
 
 export type CompData = {
@@ -15,7 +15,7 @@ export type CompData = {
     noteWrite: () => void;
 };
 
-export function useCompData(pollMs: number, pick: string | null): CompData {
+export function useCompData(pollMs: number, pick: string | null, publicOnly = false): CompData {
     const [comps, setComps] = useState<Comp[]>([]);
     const [compId, setCompId] = useState('');
     const pickRef = useRef<string | null>(pick);
@@ -27,26 +27,36 @@ export function useCompData(pollMs: number, pick: string | null): CompData {
     const [loadedAt, setLoadedAt] = useState<Date | null>(DEMO ? new Date() : null);
     const [loading, setLoading] = useState(!DEMO);
     const busyUntil = useRef(0);
+    const lastApplied = useRef(0);
+    const requestId = useRef(0);
 
     const refresh = useCallback(async () => {
         if (DEMO) return;
+        const request = ++requestId.current;
         try {
             const cs = await db.comps();
-            const chosen = (pickRef.current && cs.find((c) => c.id === pickRef.current)) || cs.find((c) => c.is_active) || cs[cs.length - 1];
+            const visible = publicOnly ? cs.filter(isPublicComp) : cs;
+            const auto = visible.find((c) => c.is_active) || visible[visible.length - 1];
+            const fallback = publicOnly && auto?.event_id && !(auto.n_athletes || 0)
+                ? visible.find((c) => c.event_id === auto.event_id && (c.n_athletes || 0) > 0) || auto : auto;
+            const chosen = visible.find((c) => c.id === pickRef.current) || fallback;
+            const [a, b, r] = chosen ? await Promise.all([db.athletes(chosen.id), db.boulders(chosen.id, chosen.event_id), db.results(chosen.id)]) : [[], [], []];
+            if (request < lastApplied.current) return;
+            lastApplied.current = request;
             setComps(cs);
-            if (!chosen) { setCompId(''); setAthletes([]); setBoulders([]); setResults([]); setError(''); setLoadedAt(new Date()); setLoading(false); return; }
-            const [a, b, r] = await Promise.all([db.athletes(chosen.id), db.boulders(chosen.id, chosen.event_id), db.results(chosen.id)]);
-            setCompId(chosen.id);
+            setCompId(chosen?.id || '');
             setAthletes(a);
             setBoulders(b);
             setResults(r);
             setError('');
             setLoadedAt(new Date());
         } catch (e) {
+            if (request < lastApplied.current) return;
+            lastApplied.current = request;
             setError(e instanceof Error ? e.message : String(e));
         }
         setLoading(false);
-    }, []);
+    }, [publicOnly]);
 
     useEffect(() => {
         void refresh();

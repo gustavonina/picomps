@@ -21,6 +21,8 @@ export type GroupMember = { group_id: string; person_id: string };
 export const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
 export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean; ev_season?: number | null };
+// Results and competition history never show setup or hidden entries.
+export const isPublicComp = (c: Comp) => !c.hidden && !c.ev_hidden && (!c.event_id || c.ev_status === 'live' || c.ev_status === 'past');
 export const seasonOf = (c: { ev_season?: number | null; created_at: string }) => c.ev_season || new Date(c.created_at).getFullYear();
 export type Result = {
     id?: string;

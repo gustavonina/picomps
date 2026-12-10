@@ -5,12 +5,12 @@ export function Banner(props: { kind: 'error' | 'ok' | 'info'; children: React.R
     return <div className={'bc-banner bc-banner-' + props.kind} role="status">{props.children}</div>;
 }
 
-export function LiveHeader(props: { loadedAt: Date | null; error: string }) {
+export function LiveHeader(props: { loadedAt: Date | null; error: string; isLive?: boolean }) {
     return (
         <div className="bc-livebar">
             <span className={'bc-dot' + (props.error ? ' bc-dot-off' : '')} aria-hidden="true" />
             <span className="bc-livebar-text">
-                {props.error ? 'Connection problem' : props.loadedAt ? 'Live · updated ' + props.loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Connecting…'}
+                {props.error ? 'Connection problem' : props.loadedAt ? (props.isLive === false ? 'Updated ' : 'Live · updated ') + props.loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Connecting…'}
             </span>
         </div>
     );

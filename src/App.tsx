@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
-import { Athlete, Boulder, Comp, Result, compLabel, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
+import { Athlete, Boulder, Comp, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useImages, useTimer } from './hooks';
 import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
@@ -66,7 +66,7 @@ function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) =
 
 function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     const [q, setQ] = useState('');
-    const groups = buildGroups(props.comps).filter((g) => g.status !== 'setup' && !g.hidden);
+    const groups = buildGroups(props.comps.filter(isPublicComp));
     const term = q.trim().toLowerCase();
     const shown = groups.filter((g) => !term || (g.name + ' ' + g.round + ' ' + g.cls.map((c) => c.category).join(' ')).toLowerCase().includes(term));
     const months: { label: string; items: typeof groups }[] = [];
@@ -167,11 +167,12 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
     const { athletes, boulders, results, error, loadedAt, loading, comps, compId } = props.data;
     const cur = comps.find((c) => c.id === compId);
     const rows = computeRanking(athletes, results);
+    const curPublic = !!cur && isPublicComp(cur);
     const pickTop = (id: string) => { props.onPick(id); window.scrollTo(0, 0); };
-    const pubGroups = buildGroups(comps).filter((g) => g.status !== 'setup' && !g.hidden);
+    const pubGroups = buildGroups(comps.filter(isPublicComp));
     const options = [...pubGroups.filter((g) => g.status === 'live'), ...pubGroups.filter((g) => g.status === 'past')].map((g) => ({ key: g.key, label: g.legacy ? compLabel(g.legacy) : g.name + (g.round ? ' · ' + g.round : ''), live: g.status === 'live' }));
     const split = (c: Comp) => { const p = c.category.split(' '); return { age: p[0] || '', g: p[1] || '' }; };
-    const curKey = cur ? (cur.event_id ? 'e:' + cur.event_id : cur.id) : '';
+    const curKey = cur && curPublic ? (cur.event_id ? 'e:' + cur.event_id : cur.id) : '';
     const inList = options.some((o) => o.key === curKey);
     const curGroup = pubGroups.find((g) => g.key === curKey);
     const evClasses = cur && cur.event_id && curGroup ? curGroup.cls : [];
@@ -191,7 +192,7 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
     };
     return (
         <>
-            <LiveHeader loadedAt={loadedAt} error={error} />
+            <LiveHeader loadedAt={loadedAt} error={error} isLive={curGroup?.status === 'live'} />
             {error && <Banner kind="error">{error}</Banner>}
             {options.length > 0 && (
                 <select className="bc-input" value={inList ? curKey : ''} onChange={(e) => pickKey(e.target.value)} aria-label="Competition">
@@ -208,17 +209,17 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                         {genderList.map((g) => <button type="button" role="tab" key={g} aria-selected={g === curGender} className={'bc-chip' + (g === curGender ? ' bc-chip-on' : '')} onClick={() => pickClass(curAge, g)}>{g}</button>)}
                     </div>
                 </div>)}
-            {cur && !cur.is_active && !cur.event_id && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
-            {!loading && comps.length === 0 && !error && <Banner kind="info">No comps yet. The coach creates one in the Admin tab.</Banner>}
-            {!loading && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in the Admin tab.</Banner>}
-            {athletes.length > 0 && (
+            {cur && curPublic && !cur.is_active && !cur.event_id && <div className="bc-compname">{compLabel(cur)} (past comp)</div>}
+            {!loading && options.length === 0 && !error && <Banner kind="info">No live or past competitions yet.</Banner>}
+            {!loading && curPublic && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in the Admin tab.</Banner>}
+            {curPublic && athletes.length > 0 && (
                 <div className="bc-card"><h3 className="bc-h">Standings</h3><RankingTable rows={rows} /></div>
             )}
-            {athletes.length > 0 && boulders.length > 0 && (
+            {curPublic && athletes.length > 0 && boulders.length > 0 && (
                 <div className="bc-card"><h3 className="bc-h">Boulder by boulder</h3>
                     <ResultsGrid athletes={athletes} boulders={boulders} results={results} /></div>
             )}
-            {boulders.some((b) => !!b.image_path) && (<div className="bc-card"><h3 className="bc-h">Boulders</h3><BoulderPhotos boulders={boulders} images={props.images} /></div>)}
+            {curPublic && boulders.some((b) => !!b.image_path) && (<div className="bc-card"><h3 className="bc-h">Boulders</h3><BoulderPhotos boulders={boulders} images={props.images} /></div>)}
         </>
     );
 }
@@ -907,7 +908,7 @@ export function App() {
     const [unlocked, setUnlocked] = useState(false);
     const [pinMsg, setPinMsg] = useState('');
     const [pick, setPick] = useState<string | null>(null);
-    const data = useCompData(3000, pick);
+    const data = useCompData(3000, pick, tab === 'view');
     const images = useImages(data.boulders);
 
     const unlock = async () => {
