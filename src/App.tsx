@@ -697,15 +697,48 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const curKey = curC ? (curC.event_id ? 'e:' + curC.event_id : curC.id) : '';
     const curEntry = entries.find((e) => e.key === curKey);
     const sibs = curC && curC.event_id ? comps.filter((c) => c.event_id === curC.event_id) : [];
-    const [bibList, setBibList] = useState<Athlete[]>([]);
+    const [bibSnapshot, setBibSnapshot] = useState<{ event: string; rows: Athlete[] }>({ event: '', rows: [] });
+    const bibList = bibSnapshot.event === evId ? bibSnapshot.rows : [];
     const [bibOpen, setBibOpen] = useState(false);
     React.useEffect(() => {
         let dead = false;
-        if (!evId) { setBibList([]); return; }
-        void db.eventAthletes(sibs.map((c) => c.id)).then((all) => { if (!dead) setBibList(all.filter((a) => a.bib != null).sort((x, y) => (x.bib || 0) - (y.bib || 0))); });
+        if (!evId) { setBibSnapshot({ event: '', rows: [] }); return; }
+        void db.eventAthletes(sibs.map((c) => c.id)).then((all) => { if (!dead) setBibSnapshot({ event: evId, rows: all.filter((a) => a.bib != null).sort((x, y) => (x.bib || 0) - (y.bib || 0)) }); });
         return () => { dead = true; };
     }, [evId, compId, athletes, comps]); // eslint-disable-line react-hooks/exhaustive-deps
     const catOf = (cid: string) => { const c = comps.find((x) => x.id === cid); return c ? c.category : ''; };
+    const bibProfile = (id: string) => { const p = ppl.priv[id]; return [p?.birth_year, p?.club].filter(Boolean).join(' · '); };
+    const [bibExporting, setBibExporting] = useState(false);
+    const bibButton = React.useRef<HTMLButtonElement>(null);
+    const bibEvent = React.useRef(evId);
+    bibEvent.current = evId;
+    const exportBibs = async () => {
+        if (!curC || !bibList.length || bibExporting) return;
+        setBibExporting(true); setMsg(null);
+        try {
+            if (!(await db.checkPin(pin))) throw new Error('The admin code is no longer valid. Sign in again to download the PDF.');
+            const ids = [...new Set(bibList.flatMap((a) => a.person_id ? [a.person_id] : []))];
+            const [{ makeBibPdf }, details] = await Promise.all([import('./bib-pdf'), db.bibDetails(ids, pin)]);
+            const byId = new Map(details.map((p) => [p.person_id, p]));
+            const rows = bibList.map((a) => {
+                const p = a.person_id ? byId.get(a.person_id) : undefined;
+                return { bib: a.bib!, name: a.name, category: catOf(a.comp_id || ''), birthYear: p?.birth_year, club: p?.club };
+            });
+            const pdf = await makeBibPdf('Picomps', curC.name, curC.round, rows);
+            if (bibEvent.current !== evId || !bibButton.current) return;
+            const url = URL.createObjectURL(pdf);
+            const slug = [curC.name, curC.round].join(' ').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 90);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${slug || 'competition'}-bibs.pdf`;
+            document.body.append(a);
+            a.click();
+            a.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        } catch (e) {
+            if (bibEvent.current === evId && bibButton.current) setMsg({ kind: 'error', text: e instanceof Error ? e.message : 'Could not download the bib list PDF.' });
+        } finally { setBibExporting(false); }
+    };
     const locked = !!(curC && curC.event_id && curEntry && curEntry.status === 'past');
     const stLabel: Record<CompStatus, string> = { setup: 'Setup', live: 'Live', past: 'Past' };
     const picker = comps.length > 0 && (
@@ -756,14 +789,20 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             <div className="bc-card">
                 <div className="bc-row" style={{ justifyContent: 'space-between' }}>
                     <h3 className="bc-h">Bib list ({bibList.length})</h3>
+                    <div className="bc-row bc-nowrap bc-bib-controls">
+                    <button type="button" ref={bibButton} className="bc-btn bc-btn-act bc-bib-export" onClick={() => void exportBibs()} disabled={bibExporting} aria-label="Download bib list PDF">{bibExporting ? 'Preparing…' : 'PDF'}</button>
                     <button type="button" className="bc-mini" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} aria-expanded={bibOpen} aria-label={bibOpen ? 'Hide bib list' : 'Show bib list'} onClick={() => setBibOpen(!bibOpen)}>
                         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ display: 'block' }}><path d={bibOpen ? 'M2 8 L6 4 L10 8' : 'M2 4 L6 8 L10 4'} stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
                     </button>
+                    </div>
                 </div>
                 {bibOpen && bibList.map((a) => (
-                    <div className="bc-list-item" key={a.id}>
-                        <span className="bc-muted">{a.bib}</span><span className="bc-list-name">{a.name}</span>
-                        <span className="bc-muted">{catOf(a.comp_id || '')}</span>
+                    <div className="bc-bib-row" key={a.id}>
+                        <span className="bc-muted bc-bib-num">{a.bib}</span>
+                        <div className="bc-bib-person"><strong>{a.name}</strong>
+                            {a.person_id && bibProfile(a.person_id) && <small className="bc-muted">{bibProfile(a.person_id)}</small>}
+                        </div>
+                        <span className="bc-muted bc-bib-class">{catOf(a.comp_id || '')}</span>
                     </div>))}
             </div>)}
             {sub === 'setup' && comps.length === 0 && <Banner kind="info">No comps yet. Create one under Comps.</Banner>}

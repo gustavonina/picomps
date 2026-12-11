@@ -1,4 +1,1 @@
-{ "name": "cdm-comps", "private": true, "version": "1.0.0", "type": "module",
-  "scripts": { "build": "vite build" },
-  "dependencies": { "react": "^18.3.1", "react-dom": "^18.3.1" },
-  "devDependencies": { "@types/react": "^18.3.3", "@types/react-dom": "^18.3.0", "@vitejs/plugin-react": "^4.3.1", "typescript": "^5.5.3", "vite": "^5.4.0" } }
+{"name":"cdm-comps","private":true,"version":"1.0.0","type":"module","scripts":{"build":"vite build"},"dependencies":{"jspdf":"4.2.1","react":"^18.3.1","react-dom":"^18.3.1"},"devDependencies":{"@types/react":"^18.3.3","@types/react-dom":"^18.3.0","@vitejs/plugin-react":"^4.3.1","typescript":"^5.5.3","vite":"^5.4.0"}}

@@ -1,5 +1,5 @@
 // Network-first: live data and new versions always win; cache is only an offline fallback for the app shell.
-const C='picomps-shell-v3';
+const C='picomps-shell-v4';
 self.addEventListener('install',e=>{self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{

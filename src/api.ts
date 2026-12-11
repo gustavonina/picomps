@@ -106,6 +106,14 @@ export const db = {
     setSeasonYear: (eventId: string, year: number, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { season_year: year }, pin }),
     createPerson: (first: string, last: string, pin: string) => request('people', { method: 'POST', body: { name: joinName(first, last), first_name: first.trim(), last_name: last.trim() }, pin, prefer: 'return=representation' }) as Promise<Person[]>,
     peoplePriv: (pin: string) => request('people_private?select=person_id,gender,birth_year,club', { pin }) as Promise<PersonPriv[]>,
+    bibDetails: async (ids: string[], pin: string) => {
+        const out: Pick<PersonPriv, 'person_id' | 'birth_year' | 'club'>[] = [];
+        for (let i = 0; i < ids.length; i += 75) {
+            const filter = ids.slice(i, i + 75).map(encodeURIComponent).join(',');
+            out.push(...await request('people_private?select=person_id,birth_year,club&person_id=in.(' + filter + ')', { pin }) as typeof out);
+        }
+        return out;
+    },
     groups: (pin: string) => request('groups?select=id,name&order=name.asc', { pin }) as Promise<Group[]>,
     groupMembers: (pin: string) => request('group_members?select=group_id,person_id', { pin }) as Promise<GroupMember[]>,
     createGroup: (name: string, pin: string) => request('groups', { method: 'POST', body: { name }, pin, prefer: 'return=representation' }) as Promise<Group[]>,

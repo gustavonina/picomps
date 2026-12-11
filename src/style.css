@@ -309,3 +309,10 @@ select.bc-input { appearance: auto; }
   }
   .bc-primary-tabs .bc-tab { flex: 1 1 0; min-width: 0; }
 }
+
+.bc-bib-export { padding-inline: 12px; font-size: 14px; }
+.bc-bib-controls { margin-left: auto; }
+.bc-bib-row { display: grid; grid-template-columns: minmax(24px,auto) minmax(0,1fr) auto; align-items: start; gap: 8px; padding: 11px 0; border-bottom: 1px solid #232731; }
+.bc-bib-person { display: grid; gap: 3px; overflow-wrap: anywhere; min-width: 0; }
+.bc-bib-person small, .bc-bib-class, .bc-bib-num { font-size: 13px; }
+.bc-bib-num, .bc-bib-class { padding-top: 2px; }
