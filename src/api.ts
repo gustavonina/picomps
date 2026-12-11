@@ -5,6 +5,8 @@ const BUCKET = 'boulder-images';
 export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-simulator';
 
 export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null; bib?: number | null; comp_id?: string };
+export type BibResetPlan = { status: 'preview' | 'stale'; name: string; round: string; token: string; rows: { id: string; name: string; category: string; old_bib: number | null; new_bib: number }[] };
+export type BibResetResult = BibResetPlan | { status: 'blocked'; reason: string } | { status: 'applied'; changed: number; total: number };
 export type Person = { id: string; name: string; first_name: string; last_name: string };
 export const splitName = (full: string) => { const w = full.trim().split(/\s+/).filter(Boolean); if (w.length < 2) return { first_name: w[0] || '', last_name: '' }; return { first_name: w.slice(0, -1).join(' '), last_name: w[w.length - 1] }; };
 export const joinName = (f: string, l: string) => (f.trim() + ' ' + l.trim()).trim();
@@ -96,6 +98,7 @@ export const db = {
             return [] as Athlete[];
         }
     },
+    resetBibs: (event: string, pin: string, expected: string | null = null) => request('rpc/admin_reset_bibs', { method: 'POST', body: { p_event: event, p_expected: expected }, pin }) as Promise<BibResetResult>,
     assignBibs: async (updates: { id: string; bib: number }[], pin: string) => {
         for (const u of updates) await request('athletes?id=eq.' + u.id, { method: 'PATCH', body: { bib: u.bib }, pin });
     },

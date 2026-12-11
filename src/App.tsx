@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
-import { Athlete, Boulder, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
+import { Athlete, BibResetPlan, Boulder, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useImages, useTimer } from './hooks';
 import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
@@ -699,6 +699,50 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const sibs = curC && curC.event_id ? comps.filter((c) => c.event_id === curC.event_id) : [];
     const [bibSnapshot, setBibSnapshot] = useState<{ event: string; rows: Athlete[] }>({ event: '', rows: [] });
     const bibList = bibSnapshot.event === evId ? bibSnapshot.rows : [];
+    const [bibResetOpen, setBibResetOpen] = useState(false);
+    const [bibResetLoading, setBibResetLoading] = useState(false);
+    const [bibResetPlan, setBibResetPlan] = useState<BibResetPlan | null>(null);
+    const [bibResetError, setBibResetError] = useState('');
+    const [bibResetChanged, setBibResetChanged] = useState(false);
+    const bibResetDialog = React.useRef<HTMLDialogElement>(null);
+    const bibResetTrigger = React.useRef<HTMLButtonElement>(null);
+    const bibResetEvent = React.useRef(evId);
+    bibResetEvent.current = evId;
+    React.useEffect(() => {
+        if (bibResetOpen && bibResetDialog.current && !bibResetDialog.current.open) bibResetDialog.current.showModal();
+    }, [bibResetOpen]);
+    const closeBibReset = () => {
+        if (bibResetLoading) return;
+        bibResetDialog.current?.close(); setBibResetOpen(false);
+        bibResetTrigger.current?.focus();
+    };
+    const requestBibReset = async (expected: string | null) => {
+        if (!evId || bibResetLoading) return;
+        if (!expected) { setBibResetPlan(null); setBibResetChanged(false); setBibResetOpen(true); }
+        setBibResetError(''); setBibResetLoading(true);
+        try {
+            const reply = await db.resetBibs(evId, pin, expected);
+            if (bibResetEvent.current !== evId || !bibResetDialog.current?.open) return;
+            if (reply.status === 'preview' || reply.status === 'stale') {
+                setBibResetPlan(reply); setBibResetChanged(reply.status === 'stale');
+            } else if (reply.status === 'blocked') {
+                setBibResetError(reply.reason); setBibResetPlan(null);
+            } else if (reply.status === 'applied') {
+                bibResetDialog.current.close(); setBibResetOpen(false); setBibOpen(true);
+                setMsg({ kind: 'ok', text: reply.changed ? `Bibs reset for ${reply.total} ${reply.total === 1 ? 'athlete' : 'athletes'}.` : 'Bibs already match the preview.' });
+                setBibSnapshot({ event: '', rows: [] });
+                await data.refresh();
+                const all = await db.eventAthletes(sibs.map((c) => c.id));
+                if (bibResetEvent.current === evId) setBibSnapshot({ event: evId, rows: all.filter((a) => a.bib != null).sort((x, y) => (x.bib || 0) - (y.bib || 0)) });
+                bibResetTrigger.current?.focus();
+            }
+        } catch (e) {
+            if (bibResetEvent.current === evId) {
+                setBibResetError(e instanceof Error ? e.message : 'Could not check the bib reset.');
+                setBibResetPlan(null);
+            }
+        } finally { setBibResetLoading(false); }
+    };
     const [bibOpen, setBibOpen] = useState(false);
     React.useEffect(() => {
         let dead = false;
@@ -785,17 +829,37 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             {subtabs}
             {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} onProfile={props.onProfile} />}
             {sub === 'setup' && picker}
-            {sub === 'setup' && compId && evId && bibList.length > 0 && (
+            {sub === 'setup' && compId && evId && (
             <div className="bc-card">
-                <div className="bc-row" style={{ justifyContent: 'space-between' }}>
+                <div className="bc-row bc-bib-header">
                     <h3 className="bc-h">Bib list ({bibList.length})</h3>
                     <div className="bc-row bc-nowrap bc-bib-controls">
-                    <button type="button" ref={bibButton} className="bc-btn bc-btn-act bc-bib-export" onClick={() => void exportBibs()} disabled={bibExporting} aria-label="Download bib list PDF">{bibExporting ? 'Preparing…' : 'PDF'}</button>
-                    <button type="button" className="bc-mini" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} aria-expanded={bibOpen} aria-label={bibOpen ? 'Hide bib list' : 'Show bib list'} onClick={() => setBibOpen(!bibOpen)}>
+                    <button type="button" ref={bibResetTrigger} className="bc-btn bc-btn-secondary bc-bib-export" onClick={() => void requestBibReset(null)} disabled={bibResetLoading || curEntry?.status !== 'setup' || sibs.some((c) => c.is_active)}>Reset</button>
+                    <button type="button" ref={bibButton} className="bc-btn bc-btn-act bc-bib-export" onClick={() => void exportBibs()} disabled={bibExporting || bibResetLoading || !bibList.length} aria-label="Download bib list PDF">{bibExporting ? 'Preparing…' : 'PDF'}</button>
+                    <button type="button" className="bc-mini" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} aria-expanded={bibOpen} disabled={!bibList.length} aria-label={bibOpen ? 'Hide bib list' : 'Show bib list'} onClick={() => setBibOpen(!bibOpen)}>
                         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ display: 'block' }}><path d={bibOpen ? 'M2 8 L6 4 L10 8' : 'M2 4 L6 8 L10 4'} stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
                     </button>
                     </div>
                 </div>
+                {(curEntry?.status !== 'setup' || sibs.some((c) => c.is_active)) && <small className="bc-muted bc-bib-guard">Reset is available in Setup with all classes closed and no saved results.</small>}
+                {bibResetOpen && <dialog ref={bibResetDialog} className="bc-bib-dialog" aria-labelledby="bib-reset-title" onCancel={(e) => { e.preventDefault(); closeBibReset(); }}>
+                    <h3 id="bib-reset-title">{bibResetPlan ? `Reset bibs for ${bibResetPlan.name}${bibResetPlan.round ? ' · ' + bibResetPlan.round : ''}?` : 'Reset bibs'}</h3>
+                    {bibResetError && <p role="alert">{bibResetError}</p>}
+                    {bibResetLoading && !bibResetPlan && <p role="status">Checking competition…</p>}
+                    {bibResetPlan && <>
+                        {bibResetChanged && <p role="status">The roster changed. Check the updated preview before confirming.</p>}
+                        <p>This will reassign bib numbers from 1 for {bibResetPlan.rows.length} {bibResetPlan.rows.length === 1 ? 'athlete' : 'athletes'} across all classes.</p>
+                        <p>Previously printed bibs and older PDFs may be out of date.</p>
+                        <div className="bc-bib-reset-list" tabIndex={0} aria-label="Old and new bib numbers">
+                            <table><thead><tr><th scope="col">Athlete / class</th><th scope="col">Old</th><th scope="col">New</th></tr></thead>
+                            <tbody>{bibResetPlan.rows.map((r) => <tr key={r.id}><td><strong>{r.name}</strong><small>{r.category}</small></td><td>{r.old_bib ?? '—'}</td><td>{r.new_bib}</td></tr>)}</tbody></table>
+                        </div>
+                    </>}
+                    <div className="bc-bib-dialog-actions">
+                        <button type="button" className="bc-btn bc-btn-secondary" autoFocus onClick={closeBibReset} disabled={bibResetLoading}>{bibResetError ? 'Close' : 'Cancel'}</button>
+                        {bibResetPlan && <button type="button" className="bc-btn bc-btn-end" disabled={bibResetLoading} onClick={() => void requestBibReset(bibResetPlan.token)}>{bibResetLoading ? 'Resetting…' : 'Reset'}</button>}
+                    </div>
+                </dialog>}
                 {bibOpen && bibList.map((a) => (
                     <div className="bc-bib-row" key={a.id}>
                         <span className="bc-muted bc-bib-num">{a.bib}</span>

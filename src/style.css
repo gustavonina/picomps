@@ -330,3 +330,17 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-bib-person { display: grid; gap: 3px; overflow-wrap: anywhere; min-width: 0; }
 .bc-bib-person small, .bc-bib-class, .bc-bib-num { font-size: 13px; }
 .bc-bib-num, .bc-bib-class { padding-top: 2px; }
+
+.bc-bib-header { justify-content: space-between; flex-wrap: wrap; }
+.bc-bib-guard { display: block; margin-top: 5px; }
+.bc-bib-dialog { width: min(480px, calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow: auto; box-sizing: border-box; padding: 17px; border: 1px solid #323949; border-radius: 16px; background: #171a22; color: #f1f2f4; }
+.bc-bib-dialog::backdrop { background: rgb(4 5 8 / 76%); }
+.bc-bib-dialog h3 { margin: 0 0 10px; font-size: 20px; line-height: 1.25; }
+.bc-bib-dialog p { margin: 8px 0; color: #bfc4cf; line-height: 1.35; }
+.bc-bib-reset-list { max-height: min(42dvh, 324px); overflow: auto; border: 1px solid #323949; border-radius: 9px; margin-top: 14px; }
+.bc-bib-reset-list table { width: 100%; border-collapse: collapse; text-align: left; overflow-wrap: anywhere; }
+.bc-bib-reset-list th, .bc-bib-reset-list td { padding: 7px 10px; border-bottom: 1px solid #323949; }
+.bc-bib-reset-list th { position: sticky; top: 0; background: #242936; font-size: 13px; }
+.bc-bib-reset-list td:nth-child(n+2) { text-align: center; }
+.bc-bib-reset-list small { display: block; color: #aeb4c0; }
+.bc-bib-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; gap: 8px; }
