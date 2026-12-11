@@ -84,7 +84,21 @@ textarea.bc-input { resize: none; }
 .bc-compname { font-weight: 700; font-size: 17px; padding: 2px 4px; }
 .bc-compbtn { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; background: #0e1014; color: inherit; border: 1px solid #232731; border-radius: 12px; padding: 12px; margin-top: 8px; font: inherit; cursor: pointer; }
 .bc-compbtn.bc-tab-on { border-color: #4fd1a5; }
-select.bc-input { appearance: auto; }
+select.bc-input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 38px;
+  line-height: 19px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23f1f2f4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 12px;
+  text-overflow: ellipsis;
+}
+select.bc-input:dir(rtl) { background-position: left 14px center; }
+@media (forced-colors: active) {
+  select.bc-input { -webkit-appearance: auto; appearance: auto; background-image: none; padding-inline-end: 12px; line-height: normal; }
+}
 
 .bc-chip.bc-chip-on { background: #4fd1a5; border-color: #4fd1a5; color: #0b1a14; font-weight: 700; }
 .bc-curb { color: #fff; font-size: 17px; }
