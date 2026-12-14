@@ -1,0 +1,33 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const db=new PGlite();
+const sql=async p=>db.exec(await readFile(new URL(p,import.meta.url),'utf8'));
+const read=async (q,args=[]) => (await db.query(q,args)).rows;
+const del=async (...args)=>(await read('select admin_delete_competition($1,$2,$3,$4) as v',args))[0].v;
+try {
+ await sql('./fixture-schema.sql'); await sql('../db/001-comp-formats.sql');
+ await db.exec('alter table public.boulders add column comp_id uuid references public.comps');
+ await sql('../db/004-admin-delete-competition.sql');
+ const [event]=await read("insert into events(name,round,status) values('Synthetic ended','Final','past') returning id");
+ const [c]=await read("insert into comps(event_id,name,category,round) values($1,'Synthetic ended','U13 M','Final') returning id",[event.id]);
+ const [outside]=await read("insert into comps(name,category,round) values('Legacy sample','U15 M','Quali') returning id");
+ const [b]=await read("insert into boulders(event_id,name,order_index,image_path) values($1,'B1',0,'shared.jpg') returning id",[event.id]);
+ await read("insert into boulders(comp_id,name,order_index,image_path) values($1,'Other',0,'shared.jpg')",[outside.id]);
+ await db.exec('set role anon'); await assert.rejects(del(event.id,false,null,null),/Admin access/); await db.exec("reset role; set fixture.coach='yes'");
+ const plan=await del(event.id,false,null,null); assert.equal(plan.live,false);
+ await assert.rejects(del(event.id,false,plan.token,'Wrong'),/exact competition name/);
+ await read('insert into class_boulders(comp_id,boulder_id) values($1,$2)',[outside.id,b.id]);
+ await assert.rejects(del(event.id,false,plan.token,plan.name),/shared with another competition/);
+ await read('delete from class_boulders where comp_id=$1',[outside.id]);
+ await read('update comps set is_active=true where id=$1',[c.id]);
+ const latest=await del(event.id,false,plan.token,plan.name); assert.equal(latest.status,'stale'); assert.equal(latest.live,true);
+ assert.equal((await del(event.id,false,latest.token,latest.name)).status,'deleted');
+ assert.equal((await read("select count(*)::int n from boulders where image_path='shared.jpg'"))[0].n,1);
+ const legacy=await del(outside.id,true,null,null); assert.equal(legacy.status,'preview');
+ assert.equal((await del(outside.id,true,legacy.token,legacy.name)).status,'deleted');
+ assert.equal((await read("select count(*)::int n from events where name='Existing'"))[0].n,1);
+ await sql('../db/004-admin-delete-competition-rollback.sql');
+ assert.equal((await read("select to_regprocedure('public.admin_delete_competition(uuid,boolean,text,text)') as fn"))[0].fn,null);
+} finally {await db.close();}
+console.log('PASS: Admin-only, exact-name rejection, shared boulder refusal, stale status, isolated legacy deletion and rollback');

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
-import { Athlete, BibResetPlan, Boulder, boulderTenths, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
+import { Athlete, BibResetPlan, Boulder, boulderTenths, Comp, DeleteCompetitionPlan, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useFormatRounds, useImages, useTimer } from './hooks';
 import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, CombinedStandings, LiveHeader, TimerCard } from './components';
@@ -99,7 +99,7 @@ function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     );
 }
 
-function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFormatRounds>['formats']; busy: boolean; askEnd: string; askDel: string; onOpen: (id: string) => void; onState: (eid: string, to: CompStatus) => void; onHide: (eid: string, v: boolean) => void; onDelete: (eid: string) => void; onLegacy: (c: Comp) => void; onDuplicate: (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void }) {
+function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFormatRounds>['formats']; busy: boolean; askEnd: string; onOpen: (id: string) => void; onState: (eid: string, to: CompStatus) => void; onHide: (eid: string, v: boolean) => void; onDelete: (id: string, legacy?: boolean) => void; onLegacy: (c: Comp) => void; onDuplicate: (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void }) {
     const [q, setQ] = useState('');
     const [dupKey, setDupKey] = useState('');
     const [dupName, setDupName] = useState('');
@@ -150,7 +150,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
                                 ? <button type="button" className={'bc-btn bc-btn-end' + (props.askEnd === g.eid ? ' bc-btn-end-ask' : '')} disabled={props.busy} onClick={() => props.onState(g.eid, 'past')}>{props.askEnd === g.eid ? 'End?' : 'End'}</button>
                                 : <button type="button" className="bc-btn bc-btn-golive" disabled={props.busy} onClick={() => props.onState(g.eid, g.status === 'past' ? 'setup' : 'live')}>{g.status === 'past' ? 'Back to setup' : 'Set live'}</button>}
                         {!g.legacy && <button type="button" className="bc-btn bc-btn-act" disabled={props.busy} onClick={() => props.onHide(g.eid, !g.hidden)}>{g.hidden ? 'Private' : 'Public'}</button>}
-                        {!g.legacy && g.status !== 'past' && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.eid)}>{props.askDel === g.eid ? 'Sure? Delete' : nested ? 'Delete round' : 'Delete'}</button>}
+                        {!nested && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.legacy?.id || g.eid, !!g.legacy)}>Delete competition</button>}
                     </div>
                     {!g.legacy && (dupKey !== g.key
                         ? <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => { setDupKey(g.key); setDupName(g.name + ' (copy)'); setDupAth(true); setDupBo(true); }}>{nested?'Duplicate round':'Duplicate'}</button>
@@ -174,7 +174,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
                 <span className="bc-list-name">{item.name}</span>
                 <span className="bc-muted">{item.rounds.length} rounds · {new Date(item.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} <span aria-hidden="true">{open?'▴':'▾'}</span></span>
             </button>
-            {open && <div className="bc-comp-series-rounds" aria-label={item.name+' rounds'}>{item.rounds.map(g=>row(g,true))}</div>}
+            {open && <div className="bc-comp-series-rounds" aria-label={item.name+' rounds'}>{item.rounds.map(g=>row(g,true))}<button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={()=>props.onDelete(item.rounds[0].eid)}>Delete competition</button></div>}
         </div>;
     };
     return (
@@ -449,7 +449,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     if (curComp && editFor !== curComp.id) { setEditFor(curComp.id); setEName(curComp.name); setECat(curComp.category); setERound(curComp.round); }
     const [msg, setMsg] = useState<Msg>(null);
     const [busy, setBusy] = useState(false);
-    const [confirmClear, setConfirmClear] = useState(false);
     const [askEnd, setAskEnd] = useState(false);
     React.useEffect(() => { if (!askEnd) return; const t = setTimeout(() => setAskEnd(false), 5000); return () => clearTimeout(t); }, [askEnd]);
     const ppl = usePeople(pin);
@@ -480,7 +479,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [askUntick, setAskUntick] = useState('');
     const [showEmpty, setShowEmpty] = useState<Record<string, boolean>>({});
     const [askEv, setAskEv] = useState('');
-    const [askDelEv, setAskDelEv] = useState('');
     const [nvName, setNvName] = useState('');
     const [nvRound, setNvRound] = useState('');
     const [nvAges, setNvAges] = useState<string[]>([]);
@@ -510,7 +508,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         try { const [w, l] = await Promise.all([db.wallBoulders(evId), db.classLinks(compId)]); setWall(w); setLinks(l); } catch { /* keeps the old list */ }
     };
     React.useEffect(() => { setAskUntick(''); void loadWall(); }, [evId, compId]); // eslint-disable-line react-hooks/exhaustive-deps
-    React.useEffect(() => { if (!askEv && !askDelEv) return; const t = setTimeout(() => { setAskEv(''); setAskDelEv(''); }, 5000); return () => clearTimeout(t); }, [askEv, askDelEv]);
+    React.useEffect(() => { if (!askEv) return; const t = setTimeout(() => setAskEv(''),5000); return () => clearTimeout(t); }, [askEv]);
     const act = async (label: string, fn: () => Promise<unknown>) => {
         setBusy(true);
         data.noteWrite();
@@ -785,17 +783,28 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             if (drop.some((c) => c.id === compId)) props.onPick(null);
         });
     };
-    const removeEvent = (eid: string) => {
-        if (formats.find(f=>f.event_id===eid)?.locked) { setMsg({ kind:'error',text:'A linked round that has started cannot be deleted here.' }); return; }
-        if (askDelEv !== eid) { setAskDelEv(eid); return; }
-        setAskDelEv('');
-        void act('Competition deleted.', async () => {
-            const paths = (await db.wallBoulders(eid)).map((b) => b.image_path).filter((x): x is string => !!x);
-            for (const c of comps.filter((x) => x.event_id === eid)) await db.deleteComp(c.id, pin);
-            await db.deleteEventRows(eid, pin);
-            for (const pth of paths) if ((await db.imageUsers(pth)).length === 0) await deleteStored(pth, pin);
-            props.onPick(null);
-        });
+    const [deletion, setDeletion] = useState<{id:string; legacy:boolean; plan?:DeleteCompetitionPlan; error?:string} | null>(null);
+    const [deleteName, setDeleteName] = useState('');
+    const [deleteStep, setDeleteStep] = useState<1|2>(1);
+    const confirmName = React.useRef<HTMLInputElement>(null);
+    React.useEffect(()=>{if(deleteStep===2) confirmName.current?.focus();},[deleteStep]);
+    const [deleting, setDeleting] = useState(false);
+    const deleteDialog = React.useRef<HTMLDialogElement>(null);
+    React.useEffect(()=>{if(deletion && !deleteDialog.current?.open) deleteDialog.current?.showModal();},[deletion]);
+    const removeEvent = async (id: string, legacy = false, plan?: DeleteCompetitionPlan) => {
+        if (deleting || (plan && (!plan.token || deleteStep!==2 || deleteName!==plan.name))) return;
+        setDeletion({id,legacy,plan}); setDeleting(true);
+        if (!plan) {setDeleteName('');setDeleteStep(1);}
+        try {
+            const reply = await db.deleteCompetition(id,legacy,pin,plan?.token,plan ? deleteName : null);
+            if (reply.status==='deleted') {
+                setDeletion(null); props.onPick(null); await data.refresh(); void refreshFormats(); await ppl.reload();
+                setMsg({kind:'ok',text:reply.name + ' deleted.'});
+            } else {
+                setDeleteName(''); setDeleteStep(1); setDeletion({id,legacy,plan:reply,error:reply.status==='stale'?'The competition changed. Review the new preview before confirming.':undefined});
+            }
+        } catch(e){setDeletion({id,legacy,plan,error:e instanceof Error?e.message:'Could not check the competition.'});}
+        finally {setDeleting(false);}
     };
     const createComp = () => void act('Comp created and live.', async () => {
         const name = nName.trim();
@@ -827,13 +836,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     });
     const toggleComp = (c: Comp) => void act(c.is_active ? 'Comp ended, it left the live view.' : 'Now live for everyone.', () => db.setLive(c.id, !c.is_active, pin));
     const toggleLive = () => void act(curComp && curComp.is_active ? 'Taken off the live view.' : 'Now live for everyone.', () => db.setLive(compId, !(curComp && curComp.is_active), pin));
-    const removeComp = () => void act('Comp deleted.', async () => {
-        const paths = boulders.map((b) => b.image_path).filter((x): x is string => !!x);
-        await db.deleteComp(compId, pin);
-        for (const pth of paths) if ((await db.imageUsers(pth)).length === 0) await deleteStored(pth, pin);
-        setConfirmClear(false); props.onPick(null);
-    });
-
     const curC = comps.find((c) => c.id === compId);
     const entries: { key: string; label: string; status: CompStatus; first: string }[] = [];
     for (const c of comps.slice().reverse()) {
@@ -936,7 +938,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const stLabel: Record<CompStatus, string> = { setup: 'Setup', live: 'Live', past: 'Past' };
     const picker = comps.length > 0 && (
         <div className="bc-card"><h3 className="bc-h">Competition</h3>
-            <select className="bc-input" value={curKey} onChange={(e) => { const en = entries.find((x) => x.key === e.target.value); if (en) props.onPick(en.first); setConfirmClear(false); setAskEnd(false); }} aria-label="Competition you are working on">
+            <select className="bc-input" value={curKey} onChange={(e) => { const en = entries.find((x) => x.key === e.target.value); if (en) props.onPick(en.first); setAskEnd(false); }} aria-label="Competition you are working on">
                 {(['setup', 'live', 'past'] as const).filter((st) => entries.some((e) => e.status === st)).map((st) => <optgroup key={st} label={stLabel[st]}>{entries.filter((e) => e.status === st).map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}</optgroup>)}
             </select>
             {curC && curC.event_id && curEntry && (
@@ -950,7 +952,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             {locked && <span className="bc-muted">Ended and locked. Back to setup to edit it.</span>}
             {curC && curC.event_id && curEntry && curEntry.status === 'setup' && <span className="bc-muted">In setup. Only you see it.</span>}
             {sibs.length > 0 && <>
-                <div className="bc-row">{sibs.map((c) => <button type="button" key={c.id} className={'bc-chip' + (c.id === compId ? ' bc-chip-on' : '')} onClick={() => { props.onPick(c.id); setConfirmClear(false); setAskEnd(false); }}>{c.category} · {c.n_athletes || 0}</button>)}</div>
+                <div className="bc-row">{sibs.map((c) => <button type="button" key={c.id} className={'bc-chip' + (c.id === compId ? ' bc-chip-on' : '')} onClick={() => { props.onPick(c.id); setAskEnd(false); }}>{c.category} · {c.n_athletes || 0}</button>)}</div>
             </>}
         </div>);
     const subtabs = (
@@ -986,6 +988,27 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 <div className="bc-bib-dialog-actions">
                     <button type="button" className="bc-btn bc-btn-secondary" autoFocus onClick={()=>setJudgingClose(null)}>Keep judging open</button>
                     <button type="button" className="bc-btn bc-btn-end" onClick={()=>{const apply=judgingClose.apply;setJudgingClose(null);apply();}}>Judges have saved</button>
+                </div>
+            </dialog>}
+            {deletion && <dialog ref={deleteDialog} className="bc-bib-dialog" aria-labelledby="delete-comp-title" onCancel={e=>{e.preventDefault();if(!deleting)setDeletion(null);}}>
+                <h3 id="delete-comp-title">{deletion.plan ? `Delete ${deletion.plan.name}?` : 'Delete competition'}</h3>
+                {deletion.error && <p role="alert">{deletion.error}</p>}
+                {deleting && !deletion.plan && <p role="status">Checking competition…</p>}
+                {deletion.plan && <>
+                    <small className="bc-muted">Step {deleteStep} of 2</small>
+                    {deletion.plan.live && <Banner kind="error">This competition is live. Deleting it stops judging immediately.</Banner>}
+                    <p>Permanently delete the whole competition. This cannot be undone in the app.</p>
+                    <p><b>{deletion.plan.rounds.join(' · ')}</b><br/>{deletion.plan.classes} classes · {deletion.plan.entries} entries · {deletion.plan.boulders} boulders · {deletion.plan.scores} saved scores</p>
+                    <p>Other competitions and athlete profiles stay.</p>
+                    {deleteStep===2 && <label>Type <b>{deletion.plan.name}</b> to confirm
+                        <input ref={confirmName} className="bc-input" autoComplete="off" aria-label="Competition name to confirm" value={deleteName} onChange={e=>setDeleteName(e.target.value)} disabled={deleting}/>
+                    </label>}
+                </>}
+                <div className="bc-bib-dialog-actions">
+                    <button type="button" className="bc-btn bc-btn-secondary" autoFocus disabled={deleting} onClick={()=>setDeletion(null)}>Cancel</button>
+                    {deletion.plan && deleteStep===1 && <button type="button" className="bc-btn bc-btn-secondary" disabled={deleting || !deletion.plan.token} onClick={()=>setDeleteStep(2)}>Continue</button>}
+                    {deletion.plan && deleteStep===2 && <button type="button" className="bc-btn bc-btn-secondary" disabled={deleting} onClick={()=>{setDeleteStep(1);setDeleteName('');}}>Back</button>}
+                    {deletion.plan && deleteStep===2 && <button type="button" className="bc-btn bc-btn-end" disabled={deleting || deleteName!==deletion.plan.name} onClick={()=>void removeEvent(deletion.id,deletion.legacy,deletion.plan)}>{deleting?'Deleting…':'Delete permanently'}</button>}
                 </div>
             </dialog>}
             {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} onProfile={props.onProfile} />}
@@ -1138,7 +1161,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <span className="bc-muted">Untick a class to remove it (only if it has no athletes). New classes start empty.</span>
                     <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={saveEventEdit}>Save competition</button>
                     <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={() => hideEvent(evId, !curComp.ev_hidden)}>{curComp.ev_hidden ? 'Private' : 'Public'}</button>
-                    <button type="button" className="bc-btn bc-btn-danger" disabled={busy || !!formatRound?.locked} onClick={() => removeEvent(evId)}>{askDelEv === evId ? 'Sure? Delete competition and all its classes' : 'Delete competition'}</button>
+                    <button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={() => void removeEvent(evId)}>Delete competition</button>
                 </div>)}
             {curComp && !evId && (
                 <div className="bc-card"><h3 className="bc-h">This comp</h3>
@@ -1149,16 +1172,10 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <div className="bc-row bc-nowrap bc-three">
                         <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={saveComp}>Save</button>
                     </div>
-                    {!confirmClear ? (
                         <div className="bc-row bc-nowrap bc-three">
                             <button type="button" className={'bc-btn ' + (curComp.is_active ? (askEnd ? 'bc-btn-end bc-btn-end-ask' : 'bc-btn-end') : 'bc-btn-golive')} disabled={busy} onClick={() => { if (curComp.is_active && !askEnd) { setAskEnd(true); return; } setAskEnd(false); toggleLive(); }}>{curComp.is_active ? (askEnd ? 'Sure? End' : 'End comp') : 'Set live'}</button>
-                            <button type="button" className="bc-btn bc-btn-danger" onClick={() => setConfirmClear(true)}>Delete this comp</button>
+                            <button type="button" className="bc-btn bc-btn-danger" onClick={() => void removeEvent(compId,true)}>Delete this comp</button>
                         </div>
-                    ) : (
-                        <div className="bc-row bc-nowrap bc-three">
-                            <button type="button" className="bc-btn bc-btn-ghost" onClick={() => setConfirmClear(false)}>Cancel</button>
-                            <button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={removeComp}>Yes, delete comp</button>
-                        </div>)}
                 </div>)}
 
             </>)}
@@ -1215,7 +1232,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             </>)}
 
             {sub === 'comps' && (<>
-            <CoachCompsTab comps={comps} formats={formats} busy={busy} askEnd={askEv} askDel={askDelEv} onOpen={(id) => { props.onPick(id); setSub('setup'); window.scrollTo(0, 0); }} onState={askStateEv} onHide={hideEvent} onDelete={removeEvent} onLegacy={toggleComp} onDuplicate={duplicateEvent} />
+            <CoachCompsTab comps={comps} formats={formats} busy={busy} askEnd={askEv} onOpen={(id) => { props.onPick(id); setSub('setup'); window.scrollTo(0, 0); }} onState={askStateEv} onHide={hideEvent} onDelete={(id,legacy)=>void removeEvent(id,legacy)} onLegacy={toggleComp} onDuplicate={duplicateEvent} />
             <div className="bc-card"><h3 className="bc-h">Connection</h3>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={test}>Test connection</button></div>
             </>)}

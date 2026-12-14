@@ -5,6 +5,7 @@ const BUCKET = 'boulder-images';
 export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-simulator';
 
 export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null; bib?: number | null; comp_id?: string; format_dns?: boolean; format_prior_rank?: number | null };
+export type DeleteCompetitionPlan = {status: 'preview' | 'stale' | 'deleted'; token?: string; name: string; live: boolean; rounds: string[]; classes: number; entries: number; boulders: number; scores: number};
 export type BibResetPlan = { status: 'preview' | 'stale'; name: string; round: string; token: string; rows: { id: string; name: string; category: string; old_bib: number | null; new_bib: number }[] };
 export type BibResetResult = BibResetPlan | { status: 'blocked'; reason: string } | { status: 'applied'; changed: number; total: number };
 export type FormatRound = { event_id: string; series_id: string; position: number; advance_to: number | null; separate_groups: boolean; locked: boolean; roster_locked: boolean };
@@ -220,10 +221,7 @@ export const db = {
         await request('events?id=eq.' + eventId, { method: 'PATCH', body: e, pin });
         await request('comps?event_id=eq.' + eventId, { method: 'PATCH', body: e, pin });
     },
-    deleteEventRows: async (eventId: string, pin: string) => {
-        await request('boulders?event_id=eq.' + eventId, { method: 'DELETE', pin });
-        await request('events?id=eq.' + eventId, { method: 'DELETE', pin });
-    },
+    deleteCompetition: (id: string, legacy: boolean, pin: string, expected: string | null = null, name: string | null = null) => request('rpc/admin_delete_competition',{method:'POST',pin,body:{p_id:id,p_legacy:legacy,p_expected:expected,p_name:name}}) as Promise<DeleteCompetitionPlan>,
     results: (compId: string) => request('results?select=id,comp_id,athlete_id,boulder_id,zone,top,attempts_to_zone,attempts_to_top,updated_at' + cf(compId)) as Promise<Result[]>,
     checkPin: (pin: string) => request('rpc/coach_ok', { method: 'POST', body: {}, pin }) as Promise<boolean>,
     addBoulder: (compId: string, name: string, imagePath: string | null, orderIndex: number, pin: string) =>
