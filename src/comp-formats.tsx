@@ -54,9 +54,9 @@ export function RoundRules({ round, pin, onRefresh }: { round:FormatRound;pin:st
         finally{setBusy(false);}
     };
     return <div className="bc-card"><h3 className="bc-h">Advancement rules</h3>
-        {round.locked ? <span className="bc-muted">Top {round.advance_to} per class, plus anyone tied at the cutoff. {round.separate_groups ? 'No countback from this round (separate groups).' : ''}</span> : <>
+        {round.locked ? <span className="bc-muted">Top {round.advance_to} per class, plus anyone tied at the cutoff. {round.separate_groups ? 'This round won’t be used to break ties in the next round.' : ''}</span> : <>
             <label className="bc-format-row"><span>Advance per class</span><input inputMode="numeric" className="bc-input bc-format-count" value={quota} onChange={e=>setQuota(e.target.value.replace(/\D/g,'').slice(0,3))} /></label>
-            <label className="bc-check bc-muted"><input type="checkbox" checked={groups} onChange={e=>setGroups(e.target.checked)} /> Separate groups (skip countback from this round)</label>
+            <label className="bc-check bc-muted"><input type="checkbox" checked={groups} onChange={e=>setGroups(e.target.checked)} /> Don't use this round to break ties in the next round</label>
             <button type="button" className="bc-btn bc-btn-secondary" disabled={busy || Number(quota)<1 || Number(quota)>500 || (Number(quota)===round.advance_to && groups===round.separate_groups)} onClick={()=>void commit()}>Save round rules</button>
         </>}{msg && <span role="status" className="bc-muted">{msg}</span>}
     </div>;

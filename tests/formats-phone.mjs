@@ -68,7 +68,17 @@ try {
  await tab('Create').click();await button('Quali + Semi + Final').click();await button('U13').click();await button('M').click();
  await page.getByLabel('U13 M boulders').first().fill('7');
  await page.screenshot({path:'/downloads/picomps-working-create.png'});
- await tab('Setup').click(); await tab('Qualifiers · Setup').click();await button('U13 M · 4').click(); await button('Set live').click();
+ await tab('Setup').click(); await tab('Qualifiers · Setup').click();await button('U13 M · 4').click();
+ const label=page.getByRole('checkbox',{name:"Don't use this round to break ties in the next round",exact:true});
+ await label.waitFor();
+ assert.equal(await label.isChecked(),false);
+ await label.check();
+ assert.equal(await button('Save round rules').isEnabled(),true);
+ await page.getByRole('heading',{name:'Advancement rules',exact:true}).evaluate(el=>el.parentElement.scrollIntoView({block:'center'}));
+ await page.screenshot({path:'/downloads/picomps-countback-label-preview.png'});
+ await label.uncheck();
+ assert.equal(await button('Save round rules').isDisabled(),true);
+ await button('Set live').click();
  await page.getByText('Round is live. Open the classes you want to judge.',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Manage judging'}).scrollIntoViewIfNeeded();
  await page.getByText('U13 M · Closed',{exact:true}).locator('..').getByRole('button',{name:'Open'}).click(); await page.getByText('Judging open.',{exact:true}).waitFor();
