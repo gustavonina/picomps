@@ -110,6 +110,12 @@ try {
  await button('Save score').click(); await page.getByText('This score changed elsewhere. Check the latest score before entering it again.',{exact:true}).waitFor();
  assert.equal(judgeWrites,2);
  page.once('dialog',d=>d.accept());
+ await tab('Results').click();
+ await page.getByRole('img',{name:'B1: Not entered',exact:true}).first().waitFor();
+ assert.equal(await page.locator('.bc-combined-pending').count(),6);
+ assert.equal(await page.locator('.bc-combined-zero').count(),1);
+ await page.getByRole('heading',{name:'Standings'}).evaluate(e=>e.parentElement.scrollIntoView({block:'center'}));
+ await page.screenshot({path:'/downloads/picomps-zero-live-unentered.png'});
  await tab('Admin').click();
  await page.locator('input[type=password]').fill('1234'); await button('Open admin tools').click();
  const manage=page.getByRole('heading',{name:'Manage judging'}).locator('..');
@@ -147,7 +153,15 @@ try {
  await button('Set live').click();
  await page.getByText('Round is live. Open the classes you want to judge.',{exact:true}).waitFor();
  await tab('Results').click();await tab('Quali').click();await page.getByText('✓ 3 advanced to Semi-final.',{exact:true}).waitFor();
- await page.screenshot({path:'/downloads/picomps-working-results.png'});
+ assert.equal(await page.locator('.bc-combined-pending').count(),0);
+ assert.equal(await page.locator('.bc-combined-zero').count(),7);
+ assert.equal(await page.getByRole('img',{name:/no result recorded/}).count(),5);
+ assert.equal(await page.getByRole('img',{name:/No Top or Zone, 0.0 points/}).count(),2);
+ assert.equal(await page.getByLabel('25.0 total points').count(),1);
+ assert.equal((await read('select count(*)::int n from results'))[0].n,3);
+ await page.getByRole('heading',{name:'Standings'}).evaluate(e=>e.parentElement.scrollIntoView({block:'center'}));
+ await page.screenshot({path:'/downloads/picomps-zero-finished-preview.png'});
+
  assert.deepEqual(errors,[]);
  console.log('PASS: 390px phone, close dialog cancel, remote close preserves draft, reload/reopen restores draft, deliberate zero and Top, stale edit protection, scored-vs-unscored selection and manual override');
 } catch (e) { console.error((await page.locator('body').innerText()).slice(0,3500),errors); throw e; } finally { await browser.close();server.close();await db.close(); }

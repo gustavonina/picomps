@@ -41,8 +41,8 @@ export function RankingTable(props: { rows: RankRow[]; onAthlete?: (a: Athlete) 
     );
 }
 
-export function CombinedStandings({rows,boulders,results}: {
-    rows: RankRow[]; boulders: Boulder[]; results: Result[];
+export function CombinedStandings({rows,boulders,results,finished}: {
+    rows: RankRow[]; boulders: Boulder[]; results: Result[]; finished: boolean;
 }) {
     const marks = new Map(results.map(r=>[r.athlete_id+'|'+r.boulder_id,r]));
     return <div className="bc-combined-list" role="list" aria-label="Standings">
@@ -53,9 +53,10 @@ export function CombinedStandings({rows,boulders,results}: {
                 <strong className="bc-combined-total" aria-label={points.toFixed(1)+' total points'}>{a.format_dns?'–':points.toFixed(1)}</strong>
                 {!a.format_dns && boulders.length>0 && <div className="bc-combined-boulders">{boulders.map((b,i)=>{
                     const r=marks.get(a.id+'|'+b.id);const label=b.name.trim()||'B'+(i+1);
-                    const kind=r?.top?'top':r?.zone?'zone':r?'zero':'pending';
-                    const score=r?(boulderTenths(r)/10).toFixed(1):'·';
-                    return <div key={b.id} className={'bc-combined-boulder bc-combined-'+kind} title={label} role="img" aria-label={label+': '+({top:'Top',zone:'Zone',zero:'No score',pending:'Not entered'}[kind])+(r?', '+score+' points':'')}>
+                    const kind=r?.top?'top':r?.zone?'zone':r||finished?'zero':'pending';
+                    const score=kind==='pending'?'·':(boulderTenths(r)/10).toFixed(1);
+                    const description=!r&&finished?'0.0 points, no result recorded':({top:'Top',zone:'Zone',zero:'No Top or Zone',pending:'Not entered'}[kind])+(r?', '+score+' points':'');
+                    return <div key={b.id} className={'bc-combined-boulder bc-combined-'+kind} title={label+': '+description} role="img" aria-label={label+': '+description}>
                         <span className="bc-combined-boulder-label">{label}</span><span className="bc-combined-mark" aria-hidden="true"/><span className="bc-combined-score">{score}</span>
                     </div>;
                 })}</div>}

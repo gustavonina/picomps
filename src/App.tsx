@@ -259,7 +259,7 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
             {!loading && curPublic && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in the Admin tab.</Banner>}
             {curPublic && athletes.length > 0 && (
                 <div className="bc-card"><h3 className="bc-h">Standings</h3>
-                    <CombinedStandings rows={rows} boulders={boulders} results={results} />
+                    <CombinedStandings rows={rows} boulders={boulders} results={results} finished={curGroup?.status==='past'} />
                     {advance?.key===compId && <span className="bc-muted">✓ {advance.ids.size} advanced to {roundName(advance.label)}.</span>}
                 </div>
             )}
