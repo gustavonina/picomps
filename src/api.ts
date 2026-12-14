@@ -244,14 +244,24 @@ export const db = {
         await request('athletes?comp_id=eq.' + id, { method: 'DELETE', pin });
         await request('comps?id=eq.' + id, { method: 'DELETE', pin });
     },
-    saveResult: (r: Result, auth: { pin: string; judge: boolean }) =>
-        request('results?on_conflict=athlete_id,boulder_id', {
-            method: 'POST',
-            body: { ...r, updated_at: new Date().toISOString() },
-            pin: auth.judge ? undefined : auth.pin,
-            jpin: auth.judge ? auth.pin : undefined,
-            prefer: 'resolution=merge-duplicates',
-        }),
+    saveJudgeScore: async (r: Result, pin: string, baseline?: Result) => {
+        const conflict = 'This score changed elsewhere. Check the latest score before entering it again.';
+        let saved: unknown;
+        const body = { ...r, updated_at: new Date().toISOString() };
+        if (baseline) {
+            const route = 'results?select=id' + cf(r.comp_id || '') + '&athlete_id=eq.' + encodeURIComponent(r.athlete_id)
+                + '&boulder_id=eq.' + encodeURIComponent(r.boulder_id)
+                + '&updated_at=' + (baseline.updated_at ? 'eq.' + encodeURIComponent(baseline.updated_at) : 'is.null');
+            saved = await request(route, { method: 'PATCH', body, jpin: pin, prefer: 'return=representation' });
+        } else {
+            try { saved = await request('results?select=id', { method: 'POST', body, jpin: pin, prefer: 'return=representation' }); }
+            catch (error) {
+                if (error instanceof Error && /duplicate key/i.test(error.message)) throw new Error(conflict);
+                throw error;
+            }
+        }
+        if (!Array.isArray(saved) || saved.length !== 1) throw new Error(conflict);
+    },
     judgeEvents: (code: string) => request('rpc/judge_events_for_code', { method: 'POST', body: { code_in: code } }) as Promise<string[]>,
     getEventJudgeCode: (eid: string, pin: string) => request('rpc/get_event_judge_code', { method: 'POST', body: { eid }, pin }) as Promise<string | null>,
     getShowTimer: () => request('app_settings?select=value&key=eq.show_judge_timer').then((r) => !(Array.isArray(r) && r[0] && r[0].value === 'false')).catch(() => true) as Promise<boolean>,

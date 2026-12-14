@@ -375,3 +375,6 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-comp-series-rounds .bc-compbtn { min-height: 44px; }
 
 .bc-combined-boulder-label { color: #a9aebb; font-size: 10px; overflow-wrap: anywhere; }
+.bc-score-submit { display: flex; flex-direction: column; gap: 6px; text-align: center; border-top: 1px solid #2c3140; padding-top: 10px; }
+.bc-score-submit .bc-btn { min-height: 52px; font-size: 18px; }
+.bc-score-submit .bc-banner { padding: 6px 8px; }

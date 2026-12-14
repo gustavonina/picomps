@@ -24,7 +24,8 @@ const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome-stab
 const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
 const errors=[];page.on('pageerror',err=>errors.push(String(err)));
 page.setDefaultTimeout(7000);
-let judgeWrites=0;
+let judgeWrites=0, failNext=false;
+await db.exec('alter table results add column updated_at timestamptz; alter table results add unique (athlete_id,boulder_id)');
 await page.route('**/rest/v1/**',async r=>{
   const req=r.request(), u=new URL(req.url()), tbl=u.pathname.split('/').at(-1), val=(k)=>u.searchParams.get(k)?.replace(/^eq\./,'') || null;
   const body=req.postDataJSON() || {}; const admin=req.headers()['x-coach-pin']==='1234';
@@ -38,12 +39,19 @@ await page.route('**/rest/v1/**',async r=>{
    else if(tbl==='boulders') rows=await read(`select * from boulders where event_id=$1 order by order_index`,[val('event_id')]);
    else if(tbl==='people') rows=await read('select * from people');
    else if(tbl==='comp_format_rounds') rows=await read(`select f.* from comp_format_rounds f join events e on e.id=f.event_id where $1 or (not e.hidden and e.status<>'setup') order by position`,[admin]);
+   else if(tbl==='app_settings') return response([{value:'true'}]);
    else if(tbl==='get_event_judge_code') return response(null);
    else if(tbl==='judge_events_for_code') return response(body.code_in==='2580' && (await read('select 1 from comps where event_id=$1 and is_active',[e[0]])).length ? [e[0]]:[]);
-   else if(tbl==='results' && req.method()==='POST') {
+   else if(tbl==='results' && ['POST','PATCH'].includes(req.method())) {
      assert.equal(req.headers()['x-judge-pin'],'2580');
      assert.equal((await read('select is_active from comps where id=$1',[body.comp_id]))[0].is_active,true);
-     await read('insert into results (comp_id,athlete_id,boulder_id,zone,top,attempts_to_zone,attempts_to_top) values($1,$2,$3,$4,$5,$6,$7)',[body.comp_id,body.athlete_id,body.boulder_id,body.zone,body.top,body.attempts_to_zone,body.attempts_to_top]); judgeWrites++;
+     if (failNext) { failNext=false; return response({message:'Could not save. Try again.'},503); }
+     const args=[body.comp_id,body.athlete_id,body.boulder_id,body.zone,body.top,body.attempts_to_zone,body.attempts_to_top,body.updated_at];
+     if(req.method()==='PATCH') {
+       assert.equal(val('comp_id'),body.comp_id); assert.equal(val('athlete_id'),body.athlete_id); assert.equal(val('boulder_id'),body.boulder_id);
+       rows=await read('update results set zone=$4,top=$5,attempts_to_zone=$6,attempts_to_top=$7,updated_at=$8 where comp_id=$1 and athlete_id=$2 and boulder_id=$3 and updated_at is not distinct from $9 returning id',[...args,val('updated_at')==='is.null'?null:val('updated_at')]);
+     } else rows=await read('insert into results (comp_id,athlete_id,boulder_id,zone,top,attempts_to_zone,attempts_to_top,updated_at) values($1,$2,$3,$4,$5,$6,$7,$8) returning id',args);
+     judgeWrites+=rows.length;
    } else if(tbl==='results') rows=await read('select * from results where comp_id=$1',[val('comp_id')]);
    else if(tbl==='admin_set_linked_round_state') return response(await call(tbl,[body.p_event,body.p_state]));
    else if(tbl==='admin_set_linked_class_open') { await call(tbl,[body.p_class,body.p_open]);return response(null); }
@@ -65,10 +73,41 @@ try {
  await page.getByRole('heading',{name:'Manage judging'}).scrollIntoViewIfNeeded();
  await page.getByText('U13 M · Closed',{exact:true}).locator('..').getByRole('button',{name:'Open'}).click(); await page.getByText('Judging open.',{exact:true}).waitFor();
  await tab('Judge').click(); await page.locator('input[type=password]').fill('2580'); await button('Open judge console').click();
- await button('+ Attempt').click(); await button('Top').click(); await page.getByText('Saved.',{exact:true}).waitFor();
+ assert.equal(await button('Save score').isDisabled(),true);
+ await button('+ Attempt').click(); await button('Top').click();
+ assert.equal(judgeWrites,0);
+ await page.getByText('Not saved yet',{exact:true}).waitFor();
+ const capture=async name=>{await page.locator('.bc-score-submit').evaluate(el=>el.scrollIntoView({block:'end'})); await page.screenshot({path:`/downloads/${name}.png`});};
+ await capture('picomps-judge-top-draft');
+ await button('Save score').click(); await page.getByText('Saved 25.0 points.',{exact:true}).waitFor();
  assert.equal(judgeWrites,1);
- await page.screenshot({path:'/downloads/picomps-working-judge.png'});
+ await button('B2').click(); await page.getByText('Nothing saved for this boulder',{exact:true}).waitFor();
+ await button('+ Attempt').click();
+ page.once('dialog',d=>d.dismiss()); await button('B1').click();
+ await page.getByText('Not saved yet',{exact:true}).waitFor();
+ await capture('picomps-judge-zero-draft');
+ failNext=true;
+ await button('Save 0.0').click(); await page.getByText('Could not save. Try again.',{exact:true}).waitFor();
+ assert.equal(judgeWrites,1);
+ await button('Save 0.0').click(); await page.getByText('Saved 0.0 points.',{exact:true}).waitFor();
+ await capture('picomps-judge-zero-saved');
+ assert.equal(judgeWrites,2);
+ assert.deepEqual((await read('select top,zone from results order by top desc')), [{top:true,zone:true},{top:false,zone:false}]);
+ await button('Undo top').count().then(n=>assert.equal(n,0));
+ await button('B1').click(); await button('Undo top').click();
+ await read("update results set updated_at=now()+interval '1 minute' where top");
+ await button('Save score').click(); await page.getByText('This score changed elsewhere. Check the latest score before entering it again.',{exact:true}).waitFor();
+ assert.equal(judgeWrites,2);
+ page.once('dialog',d=>d.accept());
  await tab('Admin').click();await button('End').click();await button('End?').click();
+ await button('Back to setup').click();
+ await page.getByText('Judging has started. You can no longer add or remove athletes in this round. Use DNS for non-starters with no scores.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:/^Remove Test /}).count(),0);
+ assert.equal(await page.getByRole('textbox',{name:'Add athlete by name'}).count(),0);
+ assert.equal(await button('Show who fits').count(),0);
+ await button('Set live').click();
+ await page.getByText('Round is live. Open the classes you want to judge.',{exact:true}).waitFor();
+ await button('End').click(); await button('End?').click();
  await button('Preview who advances').click();await page.getByText('4 to Semi-final',{exact:true}).waitFor();
  await button('Drop Test Dani').click();await page.getByText('3 to Semi-final',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Advance',exact:true}).evaluate(e=>e.scrollIntoView({block:'start'}));
@@ -77,8 +116,8 @@ try {
  await tab('Semi-final · Setup').click();await page.getByRole('heading',{name:'Athletes (3)',exact:true}).waitFor();
  await button('Set live').click();
  await page.getByText('Round is live. Open the classes you want to judge.',{exact:true}).waitFor();
- await tab('Results').click();await tab('Qualifiers').click();await page.getByText('✓ 3 advanced to Semi-final.',{exact:true}).waitFor();
+ await tab('Results').click();await tab('Quali').click();await page.getByText('✓ 3 advanced to Semi-final.',{exact:true}).waitFor();
  await page.screenshot({path:'/downloads/picomps-working-results.png'});
  assert.deepEqual(errors,[]);
- console.log('PASS: 390px phone, app menu, class setup, judge writes a Top, cutoff tie, manual drop, confirm, roster and public markers');
+ console.log('PASS: 390px phone, drafted Top and deliberate zero, no automatic writes, cancel departure, retry, stale edit stops, advancement and results');
 } catch (e) { console.error((await page.locator('body').innerText()).slice(0,3500),errors); throw e; } finally { await browser.close();server.close();await db.close(); }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileCard } from './instinct-shim';
-import { Athlete, BibResetPlan, Boulder, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
+import { Athlete, BibResetPlan, Boulder, boulderTenths, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useFormatRounds, useImages, useTimer } from './hooks';
 import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
 import { Banner, BoulderPhotos, CombinedStandings, LiveHeader, TimerCard } from './components';
@@ -268,63 +268,87 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
     );
 }
 
-function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: string; judge: boolean } }) {
+function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: string; judge: boolean }; guard: React.MutableRefObject<() => boolean> }) {
     const { data, auth } = props;
     const { athletes: allAthletes, boulders, results, comps, compId } = data;
     const athletes = allAthletes.filter(a=>!a.format_dns);
     const curComp = comps.find((c) => c.id === compId);
-    const [msg, setMsg] = useState<Msg>(null);
     const [busy, setBusy] = useState(false);
-    const [selB, setSelB] = useState(0);
-    const [selA, setSelA] = useState(0);
-    const [att, setAtt] = useState<Record<string, number>>({});
+    const [selB, setSelB] = useState('');
+    const [selA, setSelA] = useState('');
+    const [draft, setDraft] = useState<{ key: string; score: Result; count: number; baseline?: Result } | null>(null);
+    const [notice, setNotice] = useState<{ key: string; msg: NonNullable<Msg> } | null>(null);
+    const [sessionAttempts, setSessionAttempts] = useState<Record<string, number>>({});
     const beep = useBeep();
     const timer = useTimer(beep);
     const [showTimer, setShowTimer] = useState<boolean | null>(null);
     React.useEffect(() => { let dead = false; const go = () => { void db.getShowTimer().then((v) => { if (!dead) setShowTimer(v); }); }; go(); const t = setInterval(go, 3000); return () => { dead = true; clearInterval(t); }; }, []);
     const secs = curComp ? curComp.round_seconds : 240;
-    React.useEffect(() => { timer.reset(secs); setSelA(0); setSelB(0); }, [compId, secs]); // eslint-disable-line react-hooks/exhaustive-deps
-    const act = async (label: string, fn: () => Promise<unknown>) => {
-        setBusy(true);
-        data.noteWrite();
-        try { await fn(); await data.refresh(); setMsg({ kind: 'ok', text: label }); }
-        catch (e) { setMsg({ kind: 'error', text: e instanceof Error ? e.message : String(e) }); }
-        setBusy(false);
+    React.useEffect(() => { timer.reset(secs); setSelA(''); setSelB(''); }, [compId, secs]); // eslint-disable-line react-hooks/exhaustive-deps
+    const curA = athletes.find(a => a.id === selA) || athletes[0];
+    const curB = boulders.find(b => b.id === selB) || boulders[0];
+    const key = compId + '|' + curA?.id + '|' + curB?.id;
+    const cur = curA && curB ? results.find(r => r.athlete_id === curA.id && r.boulder_id === curB.id) : undefined;
+    const active = draft?.key === key ? draft : null;
+    const base = active?.score || cur || { comp_id: compId, athlete_id: curA?.id || '', boulder_id: curB?.id || '', zone: false, top: false, attempts_to_zone: 0, attempts_to_top: 0 };
+    const count = active?.count ?? Math.max(sessionAttempts[key] ?? 0, base.attempts_to_top, base.attempts_to_zone, 0);
+    const edit = (score: Result, countNext = count) => {
+        setNotice(null);
+        setDraft({ key, score, count: countNext, baseline: active ? active.baseline : cur });
     };
-    const curA = athletes[Math.min(selA, Math.max(0, athletes.length - 1))];
-    const curB = boulders[Math.min(selB, Math.max(0, boulders.length - 1))];
-    const cur: Result | undefined = curA && curB ? results.find((r) => r.athlete_id === curA.id && r.boulder_id === curB.id) : undefined;
-    const base: Result = cur || { athlete_id: curA ? curA.id : '', boulder_id: curB ? curB.id : '', zone: false, top: false, attempts_to_zone: 0, attempts_to_top: 0 };
-    const save = (r: Result) => void act('Saved.', () => db.saveResult({ comp_id: compId, athlete_id: r.athlete_id, boulder_id: r.boulder_id, zone: r.zone, top: r.top, attempts_to_zone: r.attempts_to_zone, attempts_to_top: r.attempts_to_top }, auth));
-    const key = base.athlete_id + '|' + base.boulder_id;
-    const count = att[key] !== undefined ? att[key] : Math.max(base.attempts_to_top, base.attempts_to_zone, 0);
-    const setCount = (n: number) => setAtt({ ...att, [key]: Math.max(0, Math.min(40, n)) });
+    const guard = () => {
+        if (busy) return false;
+        if (draft && !window.confirm('Discard the unsaved score? Choose Cancel to keep editing.')) return false;
+        setDraft(null); setNotice(null); return true;
+    };
+    React.useEffect(() => {
+        props.guard.current = guard;
+        const unload = (ev: BeforeUnloadEvent) => { if (draft || busy) { ev.preventDefault(); ev.returnValue = ''; } };
+        window.addEventListener('beforeunload', unload);
+        return () => { props.guard.current = () => true; window.removeEventListener('beforeunload', unload); };
+    }, [draft, busy, props.guard]); // eslint-disable-line react-hooks/exhaustive-deps
+    const choose = (fn: () => void) => { if (guard()) fn(); };
+    const save = async () => {
+        if (busy || !active || !curA || !curB || !curComp?.is_active) return;
+        const { zone, top, attempts_to_zone, attempts_to_top } = active.score;
+        setBusy(true); setNotice(null); data.noteWrite();
+        try {
+            await db.saveJudgeScore({ comp_id: compId, athlete_id: curA.id, boulder_id: curB.id, zone, top, attempts_to_zone, attempts_to_top }, auth.pin, active.baseline);
+            await data.refresh();
+            setSessionAttempts(a => ({...a, [key]: active.count}));
+            setDraft(null); setNotice({ key, msg: { kind: 'ok', text: 'Saved ' + (boulderTenths(active.score)/10).toFixed(1) + ' points.' } });
+        } catch (e) { setNotice({key, msg:{ kind:'error', text:e instanceof Error ? e.message : 'Score not saved. Try again.' }}); }
+        finally { setBusy(false); }
+    };
     const n1 = Math.max(1, count);
-    const hitZone = () => save({ ...base, zone: true, attempts_to_zone: n1 });
-    const hitTop = () => save({ ...base, top: true, attempts_to_top: n1, zone: true, attempts_to_zone: base.zone ? base.attempts_to_zone : n1 });
-    const clearTop = () => save({ ...base, top: false, attempts_to_top: 0 });
-    const clearZone = () => save({ ...base, zone: false, attempts_to_zone: 0, top: false, attempts_to_top: 0 });
-    const status = base.top ? 'Top on attempt ' + base.attempts_to_top : base.zone ? 'Zone on attempt ' + base.attempts_to_zone : 'No zone yet';
+    const hitZone = () => edit({ ...base, zone: true, attempts_to_zone: n1 }, n1);
+    const hitTop = () => edit({ ...base, top: true, attempts_to_top: n1, zone: true, attempts_to_zone: base.zone ? base.attempts_to_zone : n1 }, n1);
+    const clearTop = () => edit({ ...base, top: false, attempts_to_top: 0 });
+    const clearZone = () => edit({ ...base, zone: false, attempts_to_zone: 0, top: false, attempts_to_top: 0 });
+    const status = base.top ? 'Top on attempt ' + base.attempts_to_top : base.zone ? 'Zone on attempt ' + base.attempts_to_zone : active ? 'No Top or Zone' : cur ? '0.0 saved' : 'No score entered';
+    const zero = !!active && !base.top && !base.zone;
+    const hasScoreToSave = !!active && (!zero || count > 0 || !!cur);
+    const athleteIndex = athletes.findIndex(a => a === curA);
+    const msg = notice?.key === key ? notice.msg : null;
 
     return (
         <>
-            {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
             <div className="bc-card bc-run">
                 {!curA || !curB ? <span className="bc-muted">The coach has to add athletes and boulders first.</span> : (
                     <>
                         <div className="bc-bgrid" style={{ gridTemplateColumns: 'repeat(' + Math.min(boulders.length, 6) + ', minmax(0, 1fr))' }}>{boulders.map((b, i) => (
-                            <button type="button" key={b.id} title={b.name} className={'bc-chip bc-bchip' + (b === curB ? ' bc-chip-on' : '')} aria-pressed={b === curB} onClick={() => setSelB(i)}>{curComp && curComp.event_id ? b.name : 'B' + (i + 1)}</button>))}</div>
+                            <button type="button" key={b.id} title={b.name} className={'bc-chip bc-bchip' + (b === curB ? ' bc-chip-on' : '')} aria-pressed={b === curB} disabled={busy} onClick={() => { if (b !== curB) choose(() => setSelB(b.id)); }}>{curComp && curComp.event_id ? b.name : 'B' + (i + 1)}</button>))}</div>
                         <div className="bc-now2"><div className="bc-muted">{curB.name}</div></div>
                         <div className="bc-athrow">
-                            <button type="button" className="bc-mini" onClick={() => { setSelA(Math.max(0, selA - 1)); timer.reset(); }} aria-label="Previous athlete">‹</button>
+                            <button type="button" className="bc-mini" disabled={busy || athleteIndex <= 0} onClick={() => choose(() => { setSelA(athletes[athleteIndex - 1].id); timer.reset(); })} aria-label="Previous athlete">‹</button>
                             <div className="bc-now"><b>{curA.bib != null ? curA.bib + ' · ' : ''}{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
-                            <button type="button" className="bc-mini" onClick={() => { setSelA(Math.min(athletes.length - 1, selA + 1)); timer.reset(); }} aria-label="Next athlete">›</button>
+                            <button type="button" className="bc-mini" disabled={busy || athleteIndex >= athletes.length - 1} onClick={() => choose(() => { setSelA(athletes[athleteIndex + 1].id); timer.reset(); })} aria-label="Next athlete">›</button>
                         </div>
                         {showTimer === true && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
                         <div className="bc-attrow">
-                            <button type="button" className="bc-step" disabled={count <= 0} onClick={() => setCount(count - 1)} aria-label="Remove an attempt">−</button>
+                            <button type="button" className="bc-step" disabled={busy || count <= Math.max(base.attempts_to_top, base.attempts_to_zone, 0)} onClick={() => edit(base, count - 1)} aria-label="Remove an attempt">−</button>
                             <span className="bc-attn">{count}</span>
-                            <button type="button" className="bc-btn bc-btn-primary bc-attbtn bc-grow" onClick={() => setCount(count + 1)}>+ Attempt</button>
+                            <button type="button" className="bc-btn bc-btn-primary bc-attbtn bc-grow" disabled={busy || count >= 40} onClick={() => edit(base, count + 1)}>+ Attempt</button>
                         </div>
                         <div className="bc-row bc-nowrap">
                             <button type="button" className="bc-btn bc-zonebtn bc-grow" disabled={busy || base.zone} onClick={hitZone}>Zone{base.zone ? ' ✓' : ''}</button>
@@ -334,6 +358,11 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                             <span className="bc-muted">{status}</span>
                             {(base.zone || base.top) && <button type="button" className="bc-clear" disabled={busy} onClick={base.top ? clearTop : clearZone}>{base.top ? 'Undo top' : 'Undo zone'}</button>}
                         </div>
+                        <div className="bc-score-submit">
+                            <span className="bc-muted">{curA.name} · {curB.name}</span>
+                            <button type="button" className="bc-btn bc-btn-act" disabled={busy || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
+                            {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : <div className="bc-muted" role="status">{hasScoreToSave ? 'Not saved yet' : cur ? 'Score saved' : 'Nothing saved for this boulder'}</div>}
+                        </div>
                     </>
                 )}
             </div>
@@ -341,7 +370,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     );
 }
 
-function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: string) => void }) {
+function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: string) => void; guard: React.MutableRefObject<() => boolean> }) {
     const { data } = props;
     const [code, setCode] = useState<string | null>(null);
     const [evIds, setEvIds] = useState<string[]>([]);
@@ -367,12 +396,12 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
                 {cur && <div className="bc-compname">{cur.name}{cur.round ? ' · ' + cur.round : ''}</div>}
                 <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
                     {live.length > 0 ? (
-                        <select className="bc-input bc-grow" value={curId} onChange={(e) => setSelId(e.target.value)} aria-label="Class to judge">
+                        <select className="bc-input bc-grow" value={curId} onChange={(e) => { if (props.guard.current()) setSelId(e.target.value); }} aria-label="Class to judge">
                             {live.map((c) => <option key={c.id} value={c.id}>{c.category}</option>)}
                         </select>
                     ) : <span className="bc-muted bc-grow">This comp is not live right now.</span>}
                 </div>
-                {cur && (data.compId === cur.id ? <RunTab data={data} auth={{ pin: code, judge: true }} /> : <Banner kind="info">Loading…</Banner>)}
+                {cur && (data.compId === cur.id ? <RunTab key={cur.id} data={data} guard={props.guard} auth={{ pin: code, judge: true }} /> : <Banner kind="info">Loading…</Banner>)}
             </>
         );
     }
@@ -1236,8 +1265,9 @@ function ProfileView(props: { personId: string; comps: Comp[]; pin: string; onBa
 
 export function App() {
     const [tab, setTab] = useState<'view' | 'history' | 'judge' | 'coach'>('view');
+    const judgeGuard = React.useRef<() => boolean>(() => true);
     const navigate = (next: typeof tab) => {
-        if (next === tab) return;
+        if (next === tab || (tab === 'judge' && !judgeGuard.current())) return;
         setTab(next);
         if (window.matchMedia('(max-width: 767px)').matches) window.scrollTo(0, 0);
     };
@@ -1268,7 +1298,7 @@ export function App() {
                 </div>
                 {tab === 'view' && <ViewTab data={data} images={images} onPick={(id) => setPick(id)} />}
                 {tab === 'history' && <HistoryTab comps={data.comps} onOpen={(id) => { setPick(id); setTab('view'); window.scrollTo(0, 0); }} />}
-                {tab === 'judge' && <JudgeTab data={data} onPick={setPick} />}
+                {tab === 'judge' && <JudgeTab data={data} onPick={setPick} guard={judgeGuard} />}
                 {tab === 'coach' && !unlocked && (
                     <div className="bc-card"><h3 className="bc-h">Admin code</h3>
                         <input className="bc-input bc-jin" type="password" inputMode="numeric" pattern="[0-9]*" autoComplete="off" placeholder="••••" value={pin} onChange={(e) => setPin(e.target.value)}
