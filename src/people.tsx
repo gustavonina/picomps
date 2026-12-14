@@ -333,7 +333,7 @@ export function FillFromPeople(props: { ppl: PeopleData; classes: Comp[]; season
                 <button type="button" className="bc-mini" disabled={props.busy} onClick={() => props.onSeason(props.season + 1)} aria-label="Next year">+</button>
             </div>
             {!open && <>
-                <span className="bc-muted">You see the list first and can remove anyone afterwards.</span>
+                <span className="bc-muted">Review who fits before adding.</span>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => setOpen(true)}>Show who fits</button>
             </>}
             {open && <>

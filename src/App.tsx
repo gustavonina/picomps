@@ -414,6 +414,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const evId = curComp && curComp.event_id ? curComp.event_id : '';
     const { formats, formatError, refreshFormats } = useFormatRounds(data.loadedAt, pin);
     const formatRound = formats.find(f=>f.event_id===evId);
+    const rosterLocked = !!formatRound?.roster_locked;
     const nextRound = formats.find(f=>f.series_id===formatRound?.series_id && f.position===(formatRound?.position ?? 0)+1);
     const [nvFormat,setNvFormat] = useState<Format>('single');
     const [nvFormatValues,setNvFormatValues] = useState(emptyFormat);
@@ -481,8 +482,17 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         const all = await db.eventAthletes(sibs.map((c) => c.id));
         return 1 + Math.max(0, ...all.map((a) => a.bib || 0));
     };
+    const checkRosterEditable = async () => {
+        if (!evId) return;
+        const current = (await db.formatRounds(pin)).find(f => f.event_id === evId);
+        if (current?.roster_locked) {
+            void refreshFormats();
+            throw new Error('This round is locked. Athletes cannot be added or removed.');
+        }
+    };
     const addPeople = (list: { id: string; name: string }[]) => {
         void act(list.length === 1 ? 'Added ' + list[0].name + '.' : 'Added ' + list.length + ' athletes.', async () => {
+            await checkRosterEditable();
             const bib0 = await nextBib();
             await db.addEntries(compId, list.map((p, k) => ({ name: p.name, person_id: p.id, bib: bib0 == null ? null : bib0 + k })), nextIdx(), pin);
             await ppl.reload();
@@ -490,6 +500,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     };
     const addNewPeople = (list: string[]) => {
         void act(list.length === 1 ? 'Added ' + list[0] + ' as a new person.' : 'Added ' + list.length + ' new people.', async () => {
+            await checkRosterEditable();
             const bib0 = await nextBib();
             const made = await db.createPeople(list, pin);
             await db.addEntries(compId, made.map((p, k) => ({ name: p.name, person_id: p.id, bib: bib0 == null ? null : bib0 + k })), nextIdx(), pin);
@@ -499,6 +510,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const applyFill = (plan: FillPlan) => {
         const n = plan.perClass.reduce((k, x) => k + x.people.length, 0);
         void act('Added ' + n + ' athlete' + (n === 1 ? '' : 's') + ' from people.', async () => {
+            await checkRosterEditable();
             const bib0 = await nextBib();
             let bibK = 0;
             for (const x of plan.perClass) {
@@ -967,17 +979,22 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
 
 
             {sub === 'setup' && compId && (<>
-            {evId && !locked && sibs.length > 0 && curC && <FillFromPeople ppl={ppl} classes={sibs} season={seasonOf(curC)} busy={busy} onSeason={(y) => void act('Season year set to ' + y + '.', () => db.setSeasonYear(evId, y, pin))} onApply={applyFill} />}
+            {evId && !locked && !rosterLocked && sibs.length > 0 && curC && <FillFromPeople ppl={ppl} classes={sibs} season={seasonOf(curC)} busy={busy} onSeason={(y) => void act('Season year set to ' + y + '.', () => db.setSeasonYear(evId, y, pin))} onApply={applyFill} />}
             <div className="bc-card"><h3 className="bc-h">Athletes ({athletes.length})</h3>
+                {rosterLocked && <Banner kind="info">Judging has started. You can no longer add or remove athletes in this round. Use DNS for non-starters with no scores.</Banner>}
                 {athletes.map((a, i) => (
                     <div className="bc-list-item" key={a.id}>
                         <span className="bc-muted">{i + 1}</span><span className="bc-list-name">{a.name}{a.format_dns && <small className="bc-standing-note">DNS</small>}</span>
                         {formatRound && <button type="button" className="bc-mini bc-mini-text" disabled={busy || (!a.format_dns && results.some(r=>r.athlete_id===a.id))} onClick={()=>void act(a.format_dns?'DNS cleared.':'Marked DNS. Other rounds are unchanged.',()=>db.formatDns(a.id,!a.format_dns,pin))}>{a.format_dns?'Undo DNS':'DNS'}</button>}
                         {!locked && <><button type="button" className="bc-mini" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
                         <button type="button" className="bc-mini" disabled={busy || i === athletes.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
-                        <button type="button" className="bc-mini" disabled={busy || !!formatRound?.roster_locked} onClick={() => void act('Athlete removed.', () => db.remove('athletes', a.id, pin))} aria-label={'Remove ' + a.name}>✕</button></>}
+                        {!rosterLocked && <button type="button" className="bc-mini" disabled={busy} onClick={() => void act('Athlete removed.', async () => {
+                            await checkRosterEditable();
+                            await db.removeAthlete(compId, a.id, pin);
+                            await ppl.reload();
+                        })} aria-label={'Remove ' + a.name}>✕</button>}</>}
                     </div>))}
-                {!locked && <AddAthlete ppl={ppl} inComp={new Set(athletes.map((a) => a.person_id).filter((x): x is string => !!x))} busy={busy} onAddPeople={addPeople} onCreate={addNewPeople} />}
+                {!locked && !rosterLocked && <AddAthlete ppl={ppl} inComp={new Set(athletes.map((a) => a.person_id).filter((x): x is string => !!x))} busy={busy} onAddPeople={addPeople} onCreate={addNewPeople} />}
                 {!locked && <button type="button" className="bc-btn bc-btn-ghost" disabled={busy || athletes.length < 2} onClick={shuffle}>Shuffle order</button>}
             </div>
 

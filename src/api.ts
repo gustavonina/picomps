@@ -230,6 +230,10 @@ export const db = {
         request('boulders', { method: 'POST', body: { name, image_path: imagePath, order_index: orderIndex, comp_id: compId }, pin, prefer: 'return=representation' }) as Promise<Boulder[]>,
     patch: (table: string, id: string, body: unknown, pin: string) => request(`${table}?id=eq.${id}`, { method: 'PATCH', body, pin }),
     remove: (table: string, id: string, pin: string) => request(`${table}?id=eq.${id}`, { method: 'DELETE', pin }),
+    removeAthlete: async (compId: string, athleteId: string, pin: string) => {
+        const removed = await request('athletes?select=id&id=eq.' + encodeURIComponent(athleteId) + cf(compId), { method: 'DELETE', pin, prefer: 'return=representation' });
+        if (!Array.isArray(removed) || removed[0]?.id !== athleteId) throw new Error('The database did not remove this athlete. Refresh the roster and try again.');
+    },
     createComp: (c: { name: string; category: string; round: string; round_seconds: number }, pin: string) =>
         request('comps', { method: 'POST', body: { ...c, is_active: false }, pin, prefer: 'return=representation' }) as Promise<Comp[]>,
     setLive: (id: string, on: boolean, pin: string) => request(`comps?id=eq.${id}`, { method: 'PATCH', body: { is_active: on }, pin }),
