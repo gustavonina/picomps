@@ -3,7 +3,7 @@ import { FileCard } from './instinct-shim';
 import { Athlete, BibResetPlan, Boulder, Comp, Entry, Person, PersonPriv, Result, compLabel, isPublicComp, seasonOf, fmtClock, computeRanking, db, deleteStored, resizeImage, uploadImage } from './api';
 import { useBeep, useCompData, useFormatRounds, useImages, useTimer } from './hooks';
 import { AddAthlete, FillFromPeople, FillPlan, PeopleTab, groupMemberIds, planFill, usePeople } from './people';
-import { Banner, BoulderPhotos, LiveHeader, RankingTable, ResultsGrid, TimerCard } from './components';
+import { Banner, BoulderPhotos, CombinedStandings, LiveHeader, TimerCard } from './components';
 import { AdvanceCard, Format, FormatPicker, LinkedRounds, RoundRules, StageFields, emptyFormat, makeStages, roundName, validStages } from './comp-formats';
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null;
@@ -216,9 +216,9 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
                     {options.some((o) => o.live) && <optgroup label="Live">{options.filter((o) => o.live).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>}
                     {options.some((o) => !o.live) && <optgroup label="Past">{options.filter((o) => !o.live).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</optgroup>}
                 </select>)}
-            {publicRounds.length>0 && <div className="bc-row" role="tablist" aria-label="Round">{publicRounds.map(g=>{
+            {publicRounds.length>0 && <div className="bc-row bc-results-rounds" role="tablist" aria-label="Round">{publicRounds.map(g=>{
                 const active=g.key===eventKey; const row=g.cls.find(c=>c.category===cur?.category)||firstOf(g.cls);
-                return row && <button type="button" role="tab" aria-selected={active} key={g.key} className={'bc-chip'+(active?' bc-chip-on':'')} onClick={()=>pickTop(row.id)}>{roundName(g.round)}</button>;
+                return row && <button type="button" role="tab" aria-selected={active} key={g.key} className={'bc-chip'+(active?' bc-chip-on':'')} onClick={()=>pickTop(row.id)}>{g.round}</button>;
             })}</div>}
             {evClasses.length > 0 && (
                 <div className="bc-classnav">
@@ -233,11 +233,10 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
             {!loading && options.length === 0 && !error && <Banner kind="info">No live or past competitions yet.</Banner>}
             {!loading && curPublic && comps.length > 0 && athletes.length === 0 && <Banner kind="info">No athletes yet. The coach adds them in the Admin tab.</Banner>}
             {curPublic && athletes.length > 0 && (
-                <div className="bc-card"><h3 className="bc-h">Standings</h3><RankingTable rows={rows} advance={advance?.key===compId ? advance : undefined} />{advance?.key===compId && <span className="bc-muted">✓ {advance.ids.size} advanced to {roundName(advance.label)}.</span>}</div>
-            )}
-            {curPublic && athletes.length > 0 && boulders.length > 0 && (
-                <div className="bc-card"><h3 className="bc-h">Boulder by boulder</h3>
-                    <ResultsGrid athletes={athletes} boulders={boulders} results={results} /></div>
+                <div className="bc-card"><h3 className="bc-h">Standings</h3>
+                    <CombinedStandings rows={rows} boulders={boulders} results={results} />
+                    {advance?.key===compId && <span className="bc-muted">✓ {advance.ids.size} advanced to {roundName(advance.label)}.</span>}
+                </div>
             )}
             {curPublic && boulders.some((b) => !!b.image_path) && (<div className="bc-card"><h3 className="bc-h">Boulders</h3><BoulderPhotos boulders={boulders} images={props.images} /></div>)}
         </>

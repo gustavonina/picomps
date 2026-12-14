@@ -1,5 +1,5 @@
 import React from 'react';
-import { Athlete, Boulder, RankRow, Result, cellText, fmtClock } from './api';
+import { Athlete, Boulder, RankRow, Result, boulderTenths, cellText, fmtClock } from './api';
 
 export function Banner(props: { kind: 'error' | 'ok' | 'info'; children: React.ReactNode }) {
     return <div className={'bc-banner bc-banner-' + props.kind} role="status">{props.children}</div>;
@@ -39,6 +39,29 @@ export function RankingTable(props: { rows: RankRow[]; onAthlete?: (a: Athlete) 
             ))}
         </div>
     );
+}
+
+export function CombinedStandings({rows,boulders,results}: {
+    rows: RankRow[]; boulders: Boulder[]; results: Result[];
+}) {
+    const marks = new Map(results.map(r=>[r.athlete_id+'|'+r.boulder_id,r]));
+    return <div className="bc-combined-list" role="list" aria-label="Standings">
+        {rows.map(({athlete:a,rank,points})=>{
+            return <div key={a.id} className="bc-combined-athlete" role="listitem">
+                <span className="bc-combined-rank" aria-label={a.format_dns?'Unranked':'Rank '+rank}>{a.format_dns?'–':rank}</span>
+                <div className="bc-combined-name">{a.name}{a.format_dns && <small className="bc-standing-note">DNS</small>}</div>
+                <strong className="bc-combined-total" aria-label={points.toFixed(1)+' total points'}>{a.format_dns?'–':points.toFixed(1)}</strong>
+                {!a.format_dns && boulders.length>0 && <div className="bc-combined-boulders">{boulders.map((b,i)=>{
+                    const r=marks.get(a.id+'|'+b.id);const label=b.name.trim()||'B'+(i+1);
+                    const kind=r?.top?'top':r?.zone?'zone':r?'zero':'pending';
+                    const score=r?(boulderTenths(r)/10).toFixed(1):'·';
+                    return <div key={b.id} className={'bc-combined-boulder bc-combined-'+kind} title={label} role="img" aria-label={label+': '+({top:'Top',zone:'Zone',zero:'No score',pending:'Not entered'}[kind])+(r?', '+score+' points':'')}>
+                        <span className="bc-combined-mark" aria-hidden="true"/><span className="bc-combined-score">{score}</span>
+                    </div>;
+                })}</div>}
+            </div>;
+        })}
+    </div>;
 }
 
 export function ResultsGrid(props: {
