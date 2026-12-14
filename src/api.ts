@@ -167,7 +167,7 @@ export const db = {
         }
         return (await request('boulders?select=id,name,image_path,order_index&order=order_index.asc' + cf(compId))) as Boulder[];
     },
-    createEvent: (e: { name: string; round: string; round_seconds: number; season_year?: number }, pin: string) =>
+    createEvent: (e: { name: string; round: string; round_seconds: number; season_year?: number; hidden?: boolean }, pin: string) =>
         request('events', { method: 'POST', body: e, pin, prefer: 'return=representation' }) as Promise<{ id: string }[]>,
     createClasses: (eventId: string, e: { name: string; round: string; round_seconds: number }, cats: string[], pin: string) =>
         request('comps', { method: 'POST', body: cats.map((category) => ({ ...e, category, is_active: false, event_id: eventId })), pin, prefer: 'return=representation' }) as Promise<Comp[]>,

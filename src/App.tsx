@@ -99,17 +99,31 @@ function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     );
 }
 
-function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; askDel: string; onOpen: (id: string) => void; onState: (eid: string, to: CompStatus) => void; onHide: (eid: string, v: boolean) => void; onDelete: (eid: string) => void; onLegacy: (c: Comp) => void; onDuplicate: (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void }) {
+function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFormatRounds>['formats']; busy: boolean; askEnd: string; askDel: string; onOpen: (id: string) => void; onState: (eid: string, to: CompStatus) => void; onHide: (eid: string, v: boolean) => void; onDelete: (eid: string) => void; onLegacy: (c: Comp) => void; onDuplicate: (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void }) {
     const [q, setQ] = useState('');
     const [dupKey, setDupKey] = useState('');
     const [dupName, setDupName] = useState('');
     const [dupAth, setDupAth] = useState(true);
     const [dupBo, setDupBo] = useState(true);
     const [openKey, setOpenKey] = useState('');
-    const all = buildGroups(props.comps);
+    const [openSeries,setOpenSeries] = useState<string|null>(null);
+    type CompetitionItem = { key: string; name: string; date: string; status: CompStatus; rounds: CompGroup[]; linked: boolean };
+    const all: CompetitionItem[] = [];
+    const fmtByEvent = new Map(props.formats.map(f=>[f.event_id,f]));
+    for (const g of buildGroups(props.comps)) {
+        const linked=fmtByEvent.get(g.eid);
+        const key=linked ? 'series:'+linked.series_id : g.key;
+        const item=all.find(i=>i.key===key);
+        if (item) {
+            item.rounds.push(g);
+            if (g.status==='live' || (g.status==='setup' && item.status==='past')) item.status=g.status;
+            if (g.date<item.date) item.date=g.date;
+        } else all.push({key,name:g.name,date:g.date,status:g.status,rounds:[g],linked:!!linked});
+    }
+    for (const item of all) item.rounds.sort((l,r)=>(fmtByEvent.get(l.eid)?.position ?? 0)-(fmtByEvent.get(r.eid)?.position ?? 0));
     const term = q.trim().toLowerCase();
-    const shown = all.filter((g) => !term || (g.name + ' ' + g.round + ' ' + g.cls.map((c) => c.category).join(' ')).toLowerCase().includes(term));
-    const sections: { label: string; items: CompGroup[] }[] = [];
+    const shown = all.filter(item=>!term || [item.name,...item.rounds.flatMap(g=>[g.round,roundName(g.round),...g.cls.map(c=>c.category)])].join(' ').toLowerCase().includes(term));
+    const sections: { label: string; items: CompetitionItem[] }[] = [];
     const live = shown.filter((g) => g.status === 'live'); const setup = shown.filter((g) => g.status === 'setup');
     if (live.length) sections.push({ label: 'Live', items: live });
     if (setup.length) sections.push({ label: 'Setup', items: setup });
@@ -118,12 +132,12 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
         const last = sections[sections.length - 1];
         if (last && last.label === label) last.items.push(g); else sections.push({ label, items: [g] });
     }
-    const row = (g: CompGroup) => { const open = openKey === g.key; return (
+    const row = (g: CompGroup, nested = false) => { const open = openKey === g.key; return (
         <div key={g.key}>
             <div className="bc-comprow">
                 <button type="button" className={'bc-compbtn' + (open ? ' bc-tab-on' : '')} aria-expanded={open} onClick={() => setOpenKey(open ? '' : g.key)}>
-                    <span className="bc-list-name">{g.name}{g.round ? ' · ' + g.round : ''}</span>
-                    <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'}{g.hidden ? ' · hidden' : ''} · {new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                    <span className="bc-list-name">{nested ? g.round : g.name + (g.round ? ' · ' + g.round : '')}</span>
+                    <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'}{g.hidden ? ' · hidden' : ''}{nested ? ' · ' + (g.status==='live'?'Live':g.status==='setup'?'Setup':'Past') : ' · ' + new Date(g.date).toLocaleDateString('en-GB', { day:'numeric',month:'short' })}</span>
                 </button>
             </div>
             {open && (
@@ -136,10 +150,10 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
                                 ? <button type="button" className={'bc-btn bc-btn-end' + (props.askEnd === g.eid ? ' bc-btn-end-ask' : '')} disabled={props.busy} onClick={() => props.onState(g.eid, 'past')}>{props.askEnd === g.eid ? 'End?' : 'End'}</button>
                                 : <button type="button" className="bc-btn bc-btn-golive" disabled={props.busy} onClick={() => props.onState(g.eid, g.status === 'past' ? 'setup' : 'live')}>{g.status === 'past' ? 'Back to setup' : 'Set live'}</button>}
                         {!g.legacy && <button type="button" className="bc-btn bc-btn-act" disabled={props.busy} onClick={() => props.onHide(g.eid, !g.hidden)}>{g.hidden ? 'Private' : 'Public'}</button>}
-                        {!g.legacy && g.status !== 'past' && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.eid)}>{props.askDel === g.eid ? 'Sure? Delete' : 'Delete'}</button>}
+                        {!g.legacy && g.status !== 'past' && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.eid)}>{props.askDel === g.eid ? 'Sure? Delete' : nested ? 'Delete round' : 'Delete'}</button>}
                     </div>
                     {!g.legacy && (dupKey !== g.key
-                        ? <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => { setDupKey(g.key); setDupName(g.name + ' (copy)'); setDupAth(true); setDupBo(true); }}>Duplicate</button>
+                        ? <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => { setDupKey(g.key); setDupName(g.name + ' (copy)'); setDupAth(true); setDupBo(true); }}>{nested?'Duplicate round':'Duplicate'}</button>
                         : <div className="bc-cc-open">
                             <input className="bc-input" value={dupName} onChange={(e) => setDupName(e.target.value)} aria-label="Name of the copy" />
                             <span className="bc-muted">Copies all {props.comps.filter((c) => c.event_id === g.eid).length} classes, including empty ones. Results are never copied. The copy starts in Setup.</span>
@@ -147,11 +161,22 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
                             <label className="bc-muted bc-check"><input type="checkbox" checked={dupBo} onChange={(e) => setDupBo(e.target.checked)} /> Boulders (with photos)</label>
                             <div className="bc-row bc-nowrap bc-three">
                                 <button type="button" className="bc-btn bc-btn-ghost" onClick={() => setDupKey('')}>Cancel</button>
-                                <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy || !dupName.trim()} onClick={() => { props.onDuplicate(g, dupName.trim(), dupAth, dupBo); setDupKey(''); }}>Duplicate</button>
+                                <button type="button" className="bc-btn bc-btn-primary" disabled={props.busy || !dupName.trim()} onClick={() => { props.onDuplicate(g, dupName.trim(), dupAth, dupBo); setDupKey(''); }}>{nested?'Duplicate round':'Duplicate'}</button>
                             </div>
                         </div>)}
                 </div>)}
         </div>); };
+    const competitionRow = (item: CompetitionItem) => {
+        if (!item.linked) return row(item.rounds[0]);
+        const open=openSeries===item.key;
+        return <div key={item.key} className="bc-comp-series">
+            <button type="button" className={'bc-compbtn'+(open?' bc-tab-on':'')} aria-expanded={open} onClick={()=>{setOpenSeries(open?null:item.key);setOpenKey('');}}>
+                <span className="bc-list-name">{item.name}</span>
+                <span className="bc-muted">{item.rounds.length} rounds · {new Date(item.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} <span aria-hidden="true">{open?'▴':'▾'}</span></span>
+            </button>
+            {open && <div className="bc-comp-series-rounds" aria-label={item.name+' rounds'}>{item.rounds.map(g=>row(g,true))}</div>}
+        </div>;
+    };
     return (
         <>
             <div className="bc-card"><h3 className="bc-h">Comps ({all.length})</h3>
@@ -159,7 +184,7 @@ function CoachCompsTab(props: { comps: Comp[]; busy: boolean; askEnd: string; as
             </div>
             {all.length === 0 && <Banner kind="info">No comps yet. Create one in the Create tab.</Banner>}
             {all.length > 0 && shown.length === 0 && <Banner kind="info">Nothing matches.</Banner>}
-            {sections.map((m) => <div className="bc-card" key={m.label}><h3 className="bc-h">{m.label} ({m.items.length})</h3>{m.items.map(row)}</div>)}
+            {sections.map((m) => <div className="bc-card" key={m.label}><h3 className="bc-h">{m.label} ({m.items.length})</h3>{m.items.map(competitionRow)}</div>)}
         </>
     );
 }
@@ -392,7 +417,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const nextRound = formats.find(f=>f.series_id===formatRound?.series_id && f.position===(formatRound?.position ?? 0)+1);
     const [nvFormat,setNvFormat] = useState<Format>('single');
     const [nvFormatValues,setNvFormatValues] = useState(emptyFormat);
-    const [nvPrivate,setNvPrivate] = useState(true);
+    const [nvPrivate,setNvPrivate] = useState(false);
     React.useEffect(() => {
         let dead = false;
         setJCode(null);
@@ -591,7 +616,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         let made: Comp[];
         if (nvFormat === 'single') {
             if (!validStages(nvStages)) throw new Error('Check the boulder counts.');
-            const ev = await db.createEvent({name,round:nvRound,round_seconds:secs,season_year:nvYear},pin);
+            const ev = await db.createEvent({name,round:nvRound,round_seconds:secs,season_year:nvYear,hidden:nvPrivate},pin);
             const eid=ev?.[0]?.id;
             if(!eid) throw new Error('The competition was not created.');
             made=await db.createClasses(eid,{name,round:nvRound,round_seconds:secs},cats,pin);
@@ -622,7 +647,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         }
         if (made && made[0]) props.onPick(made[0].id);
         setSub('setup');
-        setNvName(''); setNvRound(''); setNvFormat('single'); setNvFormatValues(emptyFormat); setNvPrivate(true); setNvAges([]); setNvG({}); setNvSrc('all'); setNvGroups([]);
+        setNvName(''); setNvRound(''); setNvFormat('single'); setNvFormatValues(emptyFormat); setNvPrivate(false); setNvAges([]); setNvG({}); setNvSrc('all'); setNvGroups([]);
     });
     const setEventState = (eid: string, to: CompStatus) => {
         const cls = comps.filter((c) => c.event_id === eid);
@@ -1062,6 +1087,12 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             <div className="bc-card"><h3 className="bc-h">New competition</h3>
                 <input className="bc-input" placeholder="Name, e.g. Spring cup" value={nvName} onChange={(e) => setNvName(e.target.value)} />
                 {!formatError && <FormatPicker format={nvFormat} onChange={setNvFormat} />}
+                <span className="bc-muted">Visibility</span>
+                <div className="bc-seg" role="group" aria-label="Competition visibility">
+                    <button type="button" className={'bc-chip'+(!nvPrivate?' bc-chip-on':'')} aria-pressed={!nvPrivate} onClick={()=>setNvPrivate(false)}>Public</button>
+                    <button type="button" className={'bc-chip'+(nvPrivate?' bc-chip-on':'')} aria-pressed={nvPrivate} onClick={()=>setNvPrivate(true)}>Private</button>
+                </div>
+                <small className="bc-muted">{nvPrivate ? 'Hidden from public Results. You can still run judging.' : 'Rounds show in public Results once they go live.'}</small>
                 {nvFormat==='single' && <div className="bc-seg" role="group" aria-label="Round">
                     {['Quali', 'Semi', 'Final'].map((r) => <button type="button" key={r} className={'bc-chip' + (nvRound === r ? ' bc-chip-on' : '')} aria-pressed={nvRound === r} onClick={() => setNvRound(r)}>{r}</button>)}
                 </div>}
@@ -1077,7 +1108,6 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                         </div>
                     </div>))}
                 <StageFields format={nvFormat} cats={nvCats} values={nvFormatValues} onChange={setNvFormatValues} />
-                {nvFormat !== 'single' && <label className="bc-muted bc-check"><input type="checkbox" checked={nvPrivate} onChange={e=>setNvPrivate(e.target.checked)} /> Hide these rounds from public Results</label>}
                 <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
                     <span className="bc-muted bc-grow">Season year (for ages)</span>
                     <button type="button" className="bc-mini" onClick={() => setNvYear(nvYear - 1)} aria-label="Previous year">−</button>
@@ -1103,7 +1133,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             </>)}
 
             {sub === 'comps' && (<>
-            <CoachCompsTab comps={comps} busy={busy} askEnd={askEv} askDel={askDelEv} onOpen={(id) => { props.onPick(id); setSub('setup'); window.scrollTo(0, 0); }} onState={askStateEv} onHide={hideEvent} onDelete={removeEvent} onLegacy={toggleComp} onDuplicate={duplicateEvent} />
+            <CoachCompsTab comps={comps} formats={formats} busy={busy} askEnd={askEv} askDel={askDelEv} onOpen={(id) => { props.onPick(id); setSub('setup'); window.scrollTo(0, 0); }} onState={askStateEv} onHide={hideEvent} onDelete={removeEvent} onLegacy={toggleComp} onDuplicate={duplicateEvent} />
             <div className="bc-card"><h3 className="bc-h">Connection</h3>
                 <button type="button" className="bc-btn bc-btn-secondary" disabled={busy} onClick={test}>Test connection</button></div>
             </>)}

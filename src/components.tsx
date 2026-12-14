@@ -56,7 +56,7 @@ export function CombinedStandings({rows,boulders,results}: {
                     const kind=r?.top?'top':r?.zone?'zone':r?'zero':'pending';
                     const score=r?(boulderTenths(r)/10).toFixed(1):'·';
                     return <div key={b.id} className={'bc-combined-boulder bc-combined-'+kind} title={label} role="img" aria-label={label+': '+({top:'Top',zone:'Zone',zero:'No score',pending:'Not entered'}[kind])+(r?', '+score+' points':'')}>
-                        <span className="bc-combined-mark" aria-hidden="true"/><span className="bc-combined-score">{score}</span>
+                        <span className="bc-combined-boulder-label">{label}</span><span className="bc-combined-mark" aria-hidden="true"/><span className="bc-combined-score">{score}</span>
                     </div>;
                 })}</div>}
             </div>;
