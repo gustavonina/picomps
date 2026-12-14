@@ -1013,15 +1013,15 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             </dialog>}
             {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} onProfile={props.onProfile} />}
             {sub === 'setup' && picker}
-            {sub === 'setup' && formatRound && curC && <>
+            {sub === 'setup' && formatRound && curC && <React.Fragment key={evId}>
                 <LinkedRounds round={formatRound} formats={formats} comps={comps} current={curC} onPick={props.onPick} onPreset={formatRound.position===1&&!formatRound.locked&&!busy ? hasSemi=>{
                     if (window.confirm(hasSemi?'Add a Semi-final and use the default cutoffs?':'Remove the unused Semi-final and use the default Final cutoff?'))
                         void act('Format saved.',async()=>{await db.editLinkedFormat(evId,hasSemi,pin);void refreshFormats();});
                 } : undefined} />
-                <RoundRules key={evId} round={formatRound} pin={pin} onRefresh={()=>void refreshFormats()} />
-                {formatRound.advance_to!==null && curC.ev_status==='past' && <AdvanceCard key={evId} event={evId} pin={pin} onSaved={()=>{void data.refresh();void refreshFormats();}}
+                <RoundRules round={formatRound} pin={pin} onRefresh={()=>void refreshFormats()} />
+                {formatRound.advance_to!==null && curC.ev_status==='past' && <AdvanceCard event={evId} pin={pin} onSaved={()=>{void data.refresh();void refreshFormats();}}
                     lockReason={nextRound?.roster_locked ? 'Advance is locked. The next round opened for judging or has scores. Mark any non-starter DNS in that round.' : undefined}/>}
-            </>}
+            </React.Fragment>}
             {sub === 'setup' && compId && evId && (
             <div className="bc-card">
                 <div className="bc-row bc-bib-header">

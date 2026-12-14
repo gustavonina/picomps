@@ -26,6 +26,7 @@ const errors=[];page.on('pageerror',err=>errors.push(String(err)));
 page.setDefaultTimeout(7000);
 let judgeWrites=0, failNext=false;
 await db.exec('alter table results add column updated_at timestamptz; alter table results add unique (athlete_id,boulder_id)');
+await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1' ? r.continue():r.abort());
 await page.route('**/rest/v1/**',async r=>{
   const req=r.request(), u=new URL(req.url()), tbl=u.pathname.split('/').at(-1), val=(k)=>u.searchParams.get(k)?.replace(/^eq\./,'') || null;
   const body=req.postDataJSON() || {}; const admin=req.headers()['x-coach-pin']==='1234';
@@ -172,6 +173,31 @@ try {
  await page.getByRole('heading',{name:'Standings'}).evaluate(e=>e.parentElement.scrollIntoView({block:'center'}));
  await page.screenshot({path:'/downloads/picomps-zero-finished-preview.png'});
 
+ // A locked source round has both the read-only rules and the Advance card.
+ // React must remove both when switching to a final or leaving Admin.
+ const rules=page.getByRole('heading',{name:'Advancement rules',exact:true});
+ const assertCards=async n=>assert.equal(await rules.count(),n);
+ await tab('Admin').click();
+ for (let visit=0;visit<4;visit++) {
+   await tab('Qualifiers · Past').click();
+   await page.getByText('Top 2 per class, plus anyone tied at the cutoff.',{exact:true}).waitFor();
+   await assertCards(1);
+   assert.equal(await button('Save round rules').count(),0);
+   assert.equal(await page.getByRole('heading',{name:'Advance',exact:true}).count(),1);
+   const placed=await rules.evaluate(h=>h.parentElement.previousElementSibling?.querySelector('h3')?.textContent==='Rounds');
+   assert.equal(placed,true);
+   if (visit===3) { await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'/downloads/picomps-advancement-locked-fixed.png'}); }
+   if(visit%2===0) {
+     await tab('Final · Setup').click();
+     await page.getByRole('tab',{name:'Final · Setup',selected:true}).waitFor();
+     await assertCards(0);
+   }
+   await tab('Results').click();
+   await page.getByRole('heading',{name:'Standings',exact:true}).waitFor();
+   await assertCards(0);
+   if(visit===3) {await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:'/downloads/picomps-advancement-results-fixed.png'});}
+   if(visit<3) await tab('Admin').click();
+ }
  assert.deepEqual(errors,[]);
- console.log('PASS: 390px phone, close dialog cancel, remote close preserves draft, reload/reopen restores draft, deliberate zero and Top, stale edit protection, scored-vs-unscored selection and manual override');
+ console.log('PASS: 390px phone, close dialog cancel, remote close preserves draft, reload/reopen restores draft, deliberate zero and Top, stale edit protection, scored-vs-unscored selection and manual override, no orphaned Advancement Rules across 4 Admin/Results cycles');
 } catch (e) { console.error((await page.locator('body').innerText()).slice(0,3500),errors); throw e; } finally { await browser.close();server.close();await db.close(); }
