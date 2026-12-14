@@ -344,3 +344,10 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-bib-reset-list td:nth-child(n+2) { text-align: center; }
 .bc-bib-reset-list small { display: block; color: #aeb4c0; }
 .bc-bib-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; gap: 8px; }
+.bc-table-adv .bc-tr { grid-template-columns: 26px minmax(0,1fr) 48px 32px 38px 34px; }
+.bc-standing-note { display: block; color: #9aa0ab; }
+.bc-format-rows { display: grid; gap: 8px; }
+.bc-format-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bc-format-count { width: 72px; }
+.bc-advance-row { display:flex; gap:8px; align-items:center; justify-content:space-between; padding: 6px 0; border-top: 1px solid #2c3140; }
+.bc-advance-row .bc-mini { flex: 0 0 44px; }

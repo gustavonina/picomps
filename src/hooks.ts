@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Athlete, Boulder, Comp, Result, db, fetchImageDataURL, isPublicComp } from './api';
+import { Athlete, Boulder, Comp, FormatRound, Result, db, fetchImageDataURL, isPublicComp } from './api';
 import { DEMO, demoAthletes, demoBoulders, demoImages, demoResults } from './demoData';
 
 export type CompData = {
@@ -75,6 +75,17 @@ export function useCompData(pollMs: number, pick: string | null, publicOnly = fa
     }, []);
 
     return { comps, compId, athletes, boulders, results, error, loadedAt, loading, refresh, noteWrite };
+}
+
+export function useFormatRounds(signal: Date | null, pin?: string) {
+    const [formats, setFormats] = useState<FormatRound[]>([]);
+    const [formatError, setFormatError] = useState('');
+    const refreshFormats = useCallback(async () => {
+        try { setFormats(await db.formatRounds(pin)); setFormatError(''); }
+        catch (e) { setFormatError(e instanceof Error ? e.message : 'Could not load formats.'); }
+    }, [pin]);
+    useEffect(() => { if (signal) void refreshFormats(); }, [signal, refreshFormats]);
+    return { formats, formatError, refreshFormats };
 }
 
 export function useImages(boulders: Boulder[]): Record<string, string> {

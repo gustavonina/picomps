@@ -4,9 +4,15 @@ const KEY = 'sb_publishable_KAR5EUyvbk7rZRCO1Y1l7Q_IQmf5IIV';
 const BUCKET = 'boulder-images';
 export const APP_URL = 'https://files.instinct.com/d3fsf2jvdjsi-boulder-comp-simulator';
 
-export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null; bib?: number | null; comp_id?: string };
+export type Athlete = { id: string; name: string; order_index: number; person_id?: string | null; bib?: number | null; comp_id?: string; format_dns?: boolean; format_prior_rank?: number | null };
 export type BibResetPlan = { status: 'preview' | 'stale'; name: string; round: string; token: string; rows: { id: string; name: string; category: string; old_bib: number | null; new_bib: number }[] };
 export type BibResetResult = BibResetPlan | { status: 'blocked'; reason: string } | { status: 'applied'; changed: number; total: number };
+export type FormatRound = { event_id: string; series_id: string; position: number; advance_to: number | null; separate_groups: boolean; locked: boolean; roster_locked: boolean };
+export type FormatStage = { advance_to: number | null; classes: { category: string; count: number }[] };
+export type AdvanceRow = { id: string; category: string; name: string; rank: number; points: number; bib: number | null; chosen: boolean; was_in: boolean };
+export type AdvanceExisting = { source_id: string | null; category: string; name: string; bib: number | null; dns: boolean; entry_id: string };
+export type AdvancePreview = { status: 'preview' | 'stale'; token: string; cutoff: number; target: string; rows: AdvanceRow[]; existing: AdvanceExisting[] };
+export type AdvanceResult = AdvancePreview | { status: 'blocked'; reason: string } | { status: 'applied'; count: number; target: string };
 export type Person = { id: string; name: string; first_name: string; last_name: string };
 export const splitName = (full: string) => { const w = full.trim().split(/\s+/).filter(Boolean); if (w.length < 2) return { first_name: w[0] || '', last_name: '' }; return { first_name: w.slice(0, -1).join(' '), last_name: w[w.length - 1] }; };
 export const joinName = (f: string, l: string) => (f.trim() + ' ' + l.trim()).trim();
@@ -85,9 +91,10 @@ export const db = {
     },
     athletes: async (compId: string) => {
         try {
-            return (await request('athletes?select=id,name,order_index,person_id,bib&order=order_index.asc' + cf(compId))) as Athlete[];
+            return (await request('athletes?select=id,name,order_index,person_id,bib,format_dns,format_prior_rank&order=order_index.asc' + cf(compId))) as Athlete[];
         } catch {
-            return (await request('athletes?select=id,name,order_index,person_id&order=order_index.asc' + cf(compId))) as Athlete[];
+            try { return (await request('athletes?select=id,name,order_index,person_id,bib&order=order_index.asc' + cf(compId))) as Athlete[]; }
+            catch { return (await request('athletes?select=id,name,order_index,person_id&order=order_index.asc' + cf(compId))) as Athlete[]; }
         }
     },
     eventAthletes: async (compIds: string[]) => {
@@ -98,6 +105,15 @@ export const db = {
             return [] as Athlete[];
         }
     },
+    formatRounds: (pin?: string) => request('comp_format_rounds?select=event_id,series_id,position,advance_to,separate_groups,locked,roster_locked&order=position.asc', { pin }) as Promise<FormatRound[]>,
+    createFormat: (p_name: string, p_year: number, p_stages: FormatStage[], p_hidden: boolean, pin: string) => request('rpc/admin_create_comp_format', { method: 'POST', body: { p_name,p_year,p_stages,p_hidden },pin }) as Promise<{ first_id: string; series_id: string }>,
+    setFormatRules: (p_event: string, p_advance: number, p_separate_groups: boolean, pin: string) => request('rpc/admin_set_comp_format_rules', { method: 'POST', body: { p_event,p_advance,p_separate_groups },pin }),
+    advanceFormat: (p_event: string, pin: string, p_expected: string | null = null, p_selected: string[] | null = null) => request('rpc/admin_comp_format_advance', { method: 'POST', body: { p_event,p_expected,p_selected },pin }) as Promise<AdvanceResult>,
+    editLinkedFormat: (p_event: string,p_want_semi: boolean,pin: string) => request('rpc/admin_edit_comp_format',{method:'POST',body:{p_event,p_want_semi},pin}),
+    linkedState: (p_event: string,p_state: string,pin: string) => request('rpc/admin_set_linked_round_state',{method:'POST',body:{p_event,p_state},pin}),
+    linkedClassOpen: (p_class: string,p_open: boolean,pin: string) => request('rpc/admin_set_linked_class_open',{method:'POST',body:{p_class,p_open},pin}),
+    formatDns: (p_athlete: string, p_dns: boolean, pin: string) => request('rpc/admin_set_format_dns', { method: 'POST', body: { p_athlete,p_dns },pin }),
+    publicAdvanced: (p_class: string) => request('rpc/comp_format_advanced', { method: 'POST', body: { p_class } }) as Promise<{ entry_id: string; next_round: string }[]>,
     resetBibs: (event: string, pin: string, expected: string | null = null) => request('rpc/admin_reset_bibs', { method: 'POST', body: { p_event: event, p_expected: expected }, pin }) as Promise<BibResetResult>,
     assignBibs: async (updates: { id: string; bib: number }[], pin: string) => {
         for (const u of updates) await request('athletes?id=eq.' + u.id, { method: 'PATCH', body: { bib: u.bib }, pin });
@@ -333,12 +349,13 @@ export function computeRanking(athletes: Athlete[], results: Result[]): RankRow[
         }
         return { athlete, points: tenths / 10, tenths, tops, zones, attTop, attZone, rank: 0 };
     });
-    // Ties: fewer attempts on tops, then fewer attempts to zones (countback to a previous round is not applied yet).
-    rows.sort((x, y) => y.tenths - x.tenths || x.attTop - y.attTop || x.attZone - y.attZone || x.athlete.order_index - y.athlete.order_index);
+    const prior = (a: Athlete) => a.format_prior_rank ?? Number.MAX_SAFE_INTEGER;
+    rows.sort((x, y) => Number(!!x.athlete.format_dns) - Number(!!y.athlete.format_dns) || y.tenths - x.tenths || prior(x.athlete) - prior(y.athlete) || x.attTop - y.attTop || x.attZone - y.attZone || x.athlete.order_index - y.athlete.order_index);
     let rank = 0;
     let prev = '';
     rows.forEach((r, i) => {
-        const key = `${r.tenths}|${r.attTop}|${r.attZone}`;
+        if (r.athlete.format_dns) return;
+        const key = `${r.tenths}|${prior(r.athlete)}|${r.attTop}|${r.attZone}`;
         if (key !== prev) rank = i + 1;
         prev = key;
         r.rank = rank;

@@ -1,0 +1,11 @@
+create role anon; create role authenticated;
+create function public.coach_ok() returns boolean language sql as $$ select coalesce(current_setting('fixture.coach',true),'') = 'yes' $$;
+create table events (id uuid primary key default gen_random_uuid(), name text not null, round text not null, round_seconds int, season_year int, hidden boolean default false not null, status text default 'setup' not null);
+create table comps (id uuid primary key default gen_random_uuid(), event_id uuid references events, name text not null, category text not null, round text not null, round_seconds int, created_at timestamptz default now(), is_active boolean default false not null, hidden boolean default false not null);
+create table event_judge_codes (event_id uuid references events on delete cascade, code text);
+create table people (id uuid primary key default gen_random_uuid(), name text not null);
+create table athletes (id uuid primary key default gen_random_uuid(), comp_id uuid references comps on delete cascade, name text not null, order_index int not null, person_id uuid references people, bib integer);
+create table boulders (id uuid primary key default gen_random_uuid(), event_id uuid references events, order_index int not null, name text not null, image_path text);
+create table class_boulders (comp_id uuid references comps, boulder_id uuid references boulders, primary key(comp_id,boulder_id));
+create table results (id uuid primary key default gen_random_uuid(), comp_id uuid references comps, athlete_id uuid references athletes on delete cascade, boulder_id uuid references boulders, zone boolean, top boolean, attempts_to_zone integer, attempts_to_top integer);
+insert into events(name,round) values ('Existing','Quali');
