@@ -73,8 +73,9 @@ export function AdvanceCard({event,pin,onSaved,lockReason}: {event:string;pin:st
             if(result.status==='blocked'){setPlan(null);setBad(true);setMsg(result.reason);}
             else if(result.status==='applied'){setPlan(null);setMsg(`${result.count} athletes advanced to ${roundName(result.target)}. Earlier scores are unchanged.`);onSaved();}
             else {
+                if (result.rows.some(r=>typeof r.has_score!=='boolean')) { setPlan(null); setBad(true); setMsg('Advancement could not check which scores were saved. Ask Admin to update the database.'); return; }
                 setPlan(result);const dns=new Set(result.existing.filter(r=>r.dns).map(r=>r.source_id));
-                setSelected(new Set(result.rows.filter(r=>r.chosen&&!dns.has(r.id)).map(r=>r.id)));
+                setSelected(new Set(result.rows.filter(r=>r.has_score&&r.chosen&&!dns.has(r.id)).map(r=>r.id)));
                 if (result.status==='stale') {setBad(true);setMsg('The roster or standings changed. Review this updated preview before confirming.');}
             }
         } catch(e){setBad(true);setMsg(e instanceof Error?e.message:'Could not load Advance.');}
@@ -84,19 +85,20 @@ export function AdvanceCard({event,pin,onSaved,lockReason}: {event:string;pin:st
     const cats=[...new Set(plan?.rows.map(r=>r.category))];
     const drops=plan?.existing.filter(r=>r.source_id && !r.dns && !selected.has(r.source_id)) ?? [];
     const adds=plan?.rows.filter(r=>selected.has(r.id) && !r.was_in) ?? [];
+    const overrides=plan?.rows.filter(r=>!r.has_score&&selected.has(r.id)) ?? [];
     if (lockReason) return <div className="bc-card"><h3 className="bc-h">Advance</h3><span className="bc-muted">{lockReason}</span></div>;
     return <div className="bc-card"><h3 className="bc-h">Advance</h3>
         {msg && <Banner kind={bad?'error':'ok'}>{msg}</Banner>}
         {!plan ? <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={()=>void advance(false)}>Preview who advances</button> : <>
-            <b>{selected.size} to {roundName(plan.target)}</b><span className="bc-muted">Top {plan.cutoff} per class. Everyone tied at the cutoff is included by default.</span>
-            {cats.map(cat=>{const rows=plan.rows.filter(r=>r.category===cat);const cutoffRow=rows[plan.cutoff-1];const tied=cutoffRow ? rows.filter(r=>r.rank===cutoffRow.rank&&r.chosen) : [];return <div key={cat}><h4>{cat}</h4>
+            <b>{selected.size} to {roundName(plan.target)}</b><span className="bc-muted">Top {plan.cutoff} with saved scores per class, including ties at the cutoff. Athletes without a saved score are never selected automatically.</span>
+            {cats.map(cat=>{const rows=plan.rows.filter(r=>r.category===cat);const cutoffRow=rows.filter(r=>r.has_score)[plan.cutoff-1];const tied=cutoffRow ? rows.filter(r=>r.rank===cutoffRow.rank&&r.chosen) : [];return <div key={cat}><h4>{cat}</h4>
                 {tied.length>1 && rows.filter(r=>r.chosen).length>plan.cutoff && <span className="bc-muted">Tied at cutoff: {tied.map(r=>r.name).join(', ')}.</span>}
-                {rows.map(r=><div key={r.id} className="bc-advance-row"><span>{r.rank}. {r.name} · {Number(r.points).toFixed(1)}{dns.has(r.id) ? ' · DNS' : ''}</span>
-                    <button type="button" className="bc-mini" disabled={busy||dns.has(r.id)} aria-label={(selected.has(r.id)?'Drop ':'Add ')+r.name} onClick={()=>{setConfirm(false);setSelected(s=>{const t=new Set(s);t.has(r.id)?t.delete(r.id):t.add(r.id);return t;});}}>{selected.has(r.id)?'✕':'+'}</button></div>)}
+                {rows.map(r=><div key={r.id} className="bc-advance-row"><span>{r.has_score ? r.rank + ". " : ""}{r.name} · {r.has_score ? Number(r.points).toFixed(1) : "No scores recorded"}{dns.has(r.id) ? ' · DNS' : ''}</span>
+                    <button type="button" className="bc-mini" disabled={busy||dns.has(r.id)} aria-label={(selected.has(r.id)?'Drop ':'Add ')+r.name} onClick={()=>{if(!r.has_score&&!selected.has(r.id)&&!window.confirm('Add ' + r.name + ' without any saved scores?')) return;setConfirm(false);setSelected(s=>{const t=new Set(s);t.has(r.id)?t.delete(r.id):t.add(r.id);return t;});}}>{selected.has(r.id)?'✕':'+'}</button></div>)}
             </div>;})}
             {!cats.length && <Banner kind="info">No eligible athletes with a matching visible class in the next round.</Banner>}
             {plan.existing.length>0 && <span className="bc-muted" role="status">Joining: {adds.map(a=>a.name).join(', ')||'none'}. Leaving: {drops.map(a=>a.name).join(', ')||'none'}. Manual entries and DNS stay.</span>}
-            {confirm && <Banner kind="info">Set the next-round roster to this selection? Earlier results stay unchanged.</Banner>}
+            {confirm && <Banner kind="info">Set the next-round roster to this selection? Earlier results stay unchanged.{overrides.length>0 && ` Added manually without scores: ${overrides.map(r=>r.name).join(', ')}.`}</Banner>}
             <div className="bc-row"><button type="button" className="bc-btn bc-btn-ghost" disabled={busy} onClick={()=>{setPlan(null);setConfirm(false);}}>Cancel</button>
             <button type="button" className="bc-btn bc-btn-primary" disabled={busy||(!selected.size&&!drops.length)} onClick={()=>confirm?void advance(true):setConfirm(true)}>{confirm?'Yes, confirm advance':'Confirm advance'}</button></div>
         </>}

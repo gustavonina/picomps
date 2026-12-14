@@ -268,15 +268,29 @@ function ViewTab(props: { data: ReturnType<typeof useCompData>; images: Record<s
     );
 }
 
+type JudgeDraft = { key: string; score: Result; count: number; baseline?: Result };
+const judgeDraftKey = (id: string) => 'picomps.judge-draft.' + id;
+function readJudgeDraft(id: string): JudgeDraft | null {
+    if (!id) return null;
+    try { const value = JSON.parse(sessionStorage.getItem(judgeDraftKey(id)) || 'null') as JudgeDraft | null; return value?.score.comp_id === id ? value : null; }
+    catch { return null; }
+}
+function storeJudgeDraft(id: string, draft: JudgeDraft | null) {
+    if (!id) return;
+    try { if (draft) sessionStorage.setItem(judgeDraftKey(id), JSON.stringify(draft)); else sessionStorage.removeItem(judgeDraftKey(id)); }
+    catch { /* the current tab still holds the draft in memory */ }
+}
+
 function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: string; judge: boolean }; guard: React.MutableRefObject<() => boolean> }) {
     const { data, auth } = props;
     const { athletes: allAthletes, boulders, results, comps, compId } = data;
     const athletes = allAthletes.filter(a=>!a.format_dns);
     const curComp = comps.find((c) => c.id === compId);
     const [busy, setBusy] = useState(false);
-    const [selB, setSelB] = useState('');
-    const [selA, setSelA] = useState('');
-    const [draft, setDraft] = useState<{ key: string; score: Result; count: number; baseline?: Result } | null>(null);
+    const [draft, setDraft] = useState<JudgeDraft | null>(() => readJudgeDraft(compId));
+    const [selB, setSelB] = useState(draft?.score.boulder_id || '');
+    const [selA, setSelA] = useState(draft?.score.athlete_id || '');
+    const updateDraft = (next: JudgeDraft | null) => { storeJudgeDraft(compId, next); setDraft(next); };
     const [notice, setNotice] = useState<{ key: string; msg: NonNullable<Msg> } | null>(null);
     const [sessionAttempts, setSessionAttempts] = useState<Record<string, number>>({});
     const beep = useBeep();
@@ -284,7 +298,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const [showTimer, setShowTimer] = useState<boolean | null>(null);
     React.useEffect(() => { let dead = false; const go = () => { void db.getShowTimer().then((v) => { if (!dead) setShowTimer(v); }); }; go(); const t = setInterval(go, 3000); return () => { dead = true; clearInterval(t); }; }, []);
     const secs = curComp ? curComp.round_seconds : 240;
-    React.useEffect(() => { timer.reset(secs); setSelA(''); setSelB(''); }, [compId, secs]); // eslint-disable-line react-hooks/exhaustive-deps
+    React.useEffect(() => { timer.reset(secs); }, [compId, secs]); // eslint-disable-line react-hooks/exhaustive-deps
     const curA = athletes.find(a => a.id === selA) || athletes[0];
     const curB = boulders.find(b => b.id === selB) || boulders[0];
     const key = compId + '|' + curA?.id + '|' + curB?.id;
@@ -294,12 +308,12 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const count = active?.count ?? Math.max(sessionAttempts[key] ?? 0, base.attempts_to_top, base.attempts_to_zone, 0);
     const edit = (score: Result, countNext = count) => {
         setNotice(null);
-        setDraft({ key, score, count: countNext, baseline: active ? active.baseline : cur });
+        updateDraft({ key, score, count: countNext, baseline: active ? active.baseline : cur });
     };
     const guard = () => {
         if (busy) return false;
         if (draft && !window.confirm('Discard the unsaved score? Choose Cancel to keep editing.')) return false;
-        setDraft(null); setNotice(null); return true;
+        updateDraft(null); setNotice(null); return true;
     };
     React.useEffect(() => {
         props.guard.current = guard;
@@ -316,7 +330,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
             await db.saveJudgeScore({ comp_id: compId, athlete_id: curA.id, boulder_id: curB.id, zone, top, attempts_to_zone, attempts_to_top }, auth.pin, active.baseline);
             await data.refresh();
             setSessionAttempts(a => ({...a, [key]: active.count}));
-            setDraft(null); setNotice({ key, msg: { kind: 'ok', text: 'Saved ' + (boulderTenths(active.score)/10).toFixed(1) + ' points.' } });
+            updateDraft(null); setNotice({ key, msg: { kind: 'ok', text: 'Saved ' + (boulderTenths(active.score)/10).toFixed(1) + ' points.' } });
         } catch (e) { setNotice({key, msg:{ kind:'error', text:e instanceof Error ? e.message : 'Score not saved. Try again.' }}); }
         finally { setBusy(false); }
     };
@@ -330,10 +344,14 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const hasScoreToSave = !!active && (!zero || count > 0 || !!cur);
     const athleteIndex = athletes.findIndex(a => a === curA);
     const msg = notice?.key === key ? notice.msg : null;
+    const closed = !curComp?.is_active;
+    const editDisabled = busy || closed;
 
     return (
         <>
             <div className="bc-card bc-run">
+                {closed && <Banner kind="info">{draft ? 'Judging is closed. Your draft has not been submitted. Ask Admin to reopen this class, then tap Save.' : 'Judging is closed for this class.'}</Banner>}
+                {draft && !active && <Banner kind="error">This draft is for an athlete or boulder no longer available. It has not been submitted.</Banner>}
                 {!curA || !curB ? <span className="bc-muted">The coach has to add athletes and boulders first.</span> : (
                     <>
                         <div className="bc-bgrid" style={{ gridTemplateColumns: 'repeat(' + Math.min(boulders.length, 6) + ', minmax(0, 1fr))' }}>{boulders.map((b, i) => (
@@ -344,23 +362,23 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                             <div className="bc-now"><b>{curA.bib != null ? curA.bib + ' · ' : ''}{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
                             <button type="button" className="bc-mini" disabled={busy || athleteIndex >= athletes.length - 1} onClick={() => choose(() => { setSelA(athletes[athleteIndex + 1].id); timer.reset(); })} aria-label="Next athlete">›</button>
                         </div>
-                        {showTimer === true && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
+                        {showTimer === true && !closed && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
                         <div className="bc-attrow">
-                            <button type="button" className="bc-step" disabled={busy || count <= Math.max(base.attempts_to_top, base.attempts_to_zone, 0)} onClick={() => edit(base, count - 1)} aria-label="Remove an attempt">−</button>
+                            <button type="button" className="bc-step" disabled={editDisabled || count <= Math.max(base.attempts_to_top, base.attempts_to_zone, 0)} onClick={() => edit(base, count - 1)} aria-label="Remove an attempt">−</button>
                             <span className="bc-attn">{count}</span>
-                            <button type="button" className="bc-btn bc-btn-primary bc-attbtn bc-grow" disabled={busy || count >= 40} onClick={() => edit(base, count + 1)}>+ Attempt</button>
+                            <button type="button" className="bc-btn bc-btn-primary bc-attbtn bc-grow" disabled={editDisabled || count >= 40} onClick={() => edit(base, count + 1)}>+ Attempt</button>
                         </div>
                         <div className="bc-row bc-nowrap">
-                            <button type="button" className="bc-btn bc-zonebtn bc-grow" disabled={busy || base.zone} onClick={hitZone}>Zone{base.zone ? ' ✓' : ''}</button>
-                            <button type="button" className="bc-btn bc-topbtn bc-grow" disabled={busy || base.top} onClick={hitTop}>Top{base.top ? ' ✓' : ''}</button>
+                            <button type="button" className="bc-btn bc-zonebtn bc-grow" disabled={editDisabled || base.zone} onClick={hitZone}>Zone{base.zone ? ' ✓' : ''}</button>
+                            <button type="button" className="bc-btn bc-topbtn bc-grow" disabled={editDisabled || base.top} onClick={hitTop}>Top{base.top ? ' ✓' : ''}</button>
                         </div>
                         <div className="bc-row bc-nowrap" style={{ justifyContent: 'space-between' }}>
                             <span className="bc-muted">{status}</span>
-                            {(base.zone || base.top) && <button type="button" className="bc-clear" disabled={busy} onClick={base.top ? clearTop : clearZone}>{base.top ? 'Undo top' : 'Undo zone'}</button>}
+                            {(base.zone || base.top) && <button type="button" className="bc-clear" disabled={editDisabled} onClick={base.top ? clearTop : clearZone}>{base.top ? 'Undo top' : 'Undo zone'}</button>}
                         </div>
                         <div className="bc-score-submit">
                             <span className="bc-muted">{curA.name} · {curB.name}</span>
-                            <button type="button" className="bc-btn bc-btn-act" disabled={busy || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
+                            <button type="button" className="bc-btn bc-btn-act" disabled={editDisabled || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
                             {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : <div className="bc-muted" role="status">{hasScoreToSave ? 'Not saved yet' : cur ? 'Score saved' : 'Nothing saved for this boulder'}</div>}
                         </div>
                     </>
@@ -379,9 +397,11 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
     const [msg, setMsg] = useState('');
     const [busy, setBusy] = useState(false);
     const live = data.comps.filter((c) => c.is_active && !!c.event_id && evIds.includes(c.event_id)).slice().reverse();
-    const cur = live.find((c) => c.id === selId) || live[0];
+    const pinned = data.comps.find(c => c.id === selId && !!c.event_id && evIds.includes(c.event_id));
+    const cur = pinned || live[0];
+    const visibleClasses = pinned && !pinned.is_active ? [pinned, ...live] : live;
     const curId = cur ? cur.id : '';
-    React.useEffect(() => { if (code !== null && curId) props.onPick(curId); }, [code, curId]); // eslint-disable-line react-hooks/exhaustive-deps
+    React.useEffect(() => { if (code !== null && curId) { setSelId(curId); props.onPick(curId); } }, [code, curId]); // eslint-disable-line react-hooks/exhaustive-deps
     const enter = async () => {
         setBusy(true); setMsg('');
         try {
@@ -395,9 +415,9 @@ function JudgeTab(props: { data: ReturnType<typeof useCompData>; onPick: (id: st
             <>
                 {cur && <div className="bc-compname">{cur.name}{cur.round ? ' · ' + cur.round : ''}</div>}
                 <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
-                    {live.length > 0 ? (
+                    {visibleClasses.length > 0 ? (
                         <select className="bc-input bc-grow" value={curId} onChange={(e) => { if (props.guard.current()) setSelId(e.target.value); }} aria-label="Class to judge">
-                            {live.map((c) => <option key={c.id} value={c.id}>{c.category}</option>)}
+                            {visibleClasses.map((c) => <option key={c.id} value={c.id}>{c.category}{c.is_active ? '' : ' · Closed'}</option>)}
                         </select>
                     ) : <span className="bc-muted bc-grow">This comp is not live right now.</span>}
                 </div>
@@ -719,9 +739,17 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             await db.setEventStatus(eid, to, pin);
         });
     };
+    const [judgingClose, setJudgingClose] = useState<{ what: string; apply: () => void } | null>(null);
+    const closeDialog = React.useRef<HTMLDialogElement>(null);
+    React.useEffect(() => { if (judgingClose && !closeDialog.current?.open) closeDialog.current?.showModal(); }, [judgingClose]);
     const askStateEv = (eid: string, to: CompStatus) => {
-        if (to === 'past') { if (askEv !== eid) { setAskEv(eid); return; } setAskEv(''); }
+        if (to === 'past') { setJudgingClose({ what:'End this round?', apply:()=>setEventState(eid,to) }); return; }
         setEventState(eid, to);
+    };
+    const setClassJudging = (c: Comp) => {
+        const apply = () => void act(c.is_active?'Judging closed.':'Judging open.',async()=>{await db.linkedClassOpen(c.id,!c.is_active,pin);void refreshFormats();});
+        if (c.is_active) setJudgingClose({ what:'Close judging for ' + c.category + '?', apply });
+        else apply();
     };
     const duplicateEvent = (g: CompGroup, name: string, withAthletes: boolean, withBoulders: boolean) => void act('Copied. "' + name + '" is in Setup.', async () => {
         const first = g.cls[0];
@@ -935,7 +963,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         <div className="bc-card"><h3 className="bc-h">{formatRound ? 'Manage judging' : 'Judge code'}</h3>
                 {formatRound && <div className="bc-format-rows">{sibs.filter(c=>!c.hidden).map(c=><div className="bc-format-row" key={c.id}>
                     <span>{c.category} · {c.is_active ? 'Open' : 'Closed'}</span>
-                    <button type="button" className="bc-btn bc-btn-secondary" disabled={busy||curC?.ev_status!=='live'} onClick={()=>void act(c.is_active?'Judging closed.':'Judging open.',async()=>{await db.linkedClassOpen(c.id,!c.is_active,pin);void refreshFormats();})}>{c.is_active?'Close':'Open'}</button>
+                    <button type="button" className="bc-btn bc-btn-secondary" disabled={busy||curC?.ev_status!=='live'} onClick={()=>setClassJudging(c)}>{c.is_active?'Close':'Open'}</button>
                 </div>)}</div>}
                 {evId ? <>
                     <span className="bc-muted">{jCode === null ? 'Loading…' : jCode ? formatRound ? 'This code opens this round’s open classes only:' : 'Judges of ' + (curComp ? curComp.name : '') + ' use this code. It works for every class of this comp and only for this comp:' : 'No code yet. Save one below.'}</span>
@@ -952,6 +980,14 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         <>
             {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
             {subtabs}
+            {judgingClose && <dialog ref={closeDialog} className="bc-bib-dialog" aria-labelledby="judge-close-title" onCancel={()=>setJudgingClose(null)}>
+                <h3 id="judge-close-title">{judgingClose.what}</h3>
+                <p>Ask each judge to save their scores before closing. This screen cannot see unsaved scores on other devices.</p>
+                <div className="bc-bib-dialog-actions">
+                    <button type="button" className="bc-btn bc-btn-secondary" autoFocus onClick={()=>setJudgingClose(null)}>Keep judging open</button>
+                    <button type="button" className="bc-btn bc-btn-end" onClick={()=>{const apply=judgingClose.apply;setJudgingClose(null);apply();}}>Judges have saved</button>
+                </div>
+            </dialog>}
             {sub === 'people' && <PeopleTab ppl={ppl} pin={pin} onChanged={() => void data.refresh()} onProfile={props.onProfile} />}
             {sub === 'setup' && picker}
             {sub === 'setup' && formatRound && curC && <>
