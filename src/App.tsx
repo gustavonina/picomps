@@ -150,7 +150,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
                                 ? <button type="button" className={'bc-btn bc-btn-end' + (props.askEnd === g.eid ? ' bc-btn-end-ask' : '')} disabled={props.busy} onClick={() => props.onState(g.eid, 'past')}>{props.askEnd === g.eid ? 'End?' : 'End'}</button>
                                 : <button type="button" className="bc-btn bc-btn-golive" disabled={props.busy} onClick={() => props.onState(g.eid, g.status === 'past' ? 'setup' : 'live')}>{g.status === 'past' ? 'Back to setup' : 'Set live'}</button>}
                         {!g.legacy && <button type="button" className="bc-btn bc-btn-act" disabled={props.busy} onClick={() => props.onHide(g.eid, !g.hidden)}>{g.hidden ? 'Private' : 'Public'}</button>}
-                        {!nested && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.legacy?.id || g.eid, !!g.legacy)}>Delete competition</button>}
+                        {!nested && <button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={() => props.onDelete(g.legacy?.id || g.eid, !!g.legacy)}>Delete</button>}
                     </div>
                     {!g.legacy && (dupKey !== g.key
                         ? <button type="button" className="bc-btn bc-btn-secondary" disabled={props.busy} onClick={() => { setDupKey(g.key); setDupName(g.name + ' (copy)'); setDupAth(true); setDupBo(true); }}>{nested?'Duplicate round':'Duplicate'}</button>
@@ -174,7 +174,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
                 <span className="bc-list-name">{item.name}</span>
                 <span className="bc-muted">{item.rounds.length} rounds · {new Date(item.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} <span aria-hidden="true">{open?'▴':'▾'}</span></span>
             </button>
-            {open && <div className="bc-comp-series-rounds" aria-label={item.name+' rounds'}>{item.rounds.map(g=>row(g,true))}<button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={()=>props.onDelete(item.rounds[0].eid)}>Delete competition</button></div>}
+            {open && <div className="bc-comp-series-rounds" aria-label={item.name+' rounds'}>{item.rounds.map(g=>row(g,true))}<button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={()=>props.onDelete(item.rounds[0].eid)}>Delete</button></div>}
         </div>;
     };
     return (
@@ -1161,7 +1161,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     <span className="bc-muted">Untick a class to remove it (only if it has no athletes). New classes start empty.</span>
                     <button type="button" className="bc-btn bc-btn-primary" disabled={busy} onClick={saveEventEdit}>Save competition</button>
                     <button type="button" className="bc-btn bc-btn-act" disabled={busy} onClick={() => hideEvent(evId, !curComp.ev_hidden)}>{curComp.ev_hidden ? 'Private' : 'Public'}</button>
-                    <button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={() => void removeEvent(evId)}>Delete competition</button>
+                    <button type="button" className="bc-btn bc-btn-danger" disabled={busy} onClick={() => void removeEvent(evId)}>Delete</button>
                 </div>)}
             {curComp && !evId && (
                 <div className="bc-card"><h3 className="bc-h">This comp</h3>
