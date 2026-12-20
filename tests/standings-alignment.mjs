@@ -98,6 +98,16 @@ try {
    }));
    assert(measured.every(row => row.start===0 && Math.abs(row.firstSquare)<=1 && row.boulders.every(b=>Math.abs(b.deltaLabel)<=0.1 && Math.abs(b.deltaScore)<=0.1 && b.width===b.height && b.scoreWidth<=b.width+1)),JSON.stringify(measured));
    if (width===390) console.log('Square and 25.0 width:', measured[0].boulders[0].width, measured[0].boulders[0].scoreWidth);
+   const spacing = await rows.first().evaluate(row=>{
+     const card=row.closest('.bc-card').getBoundingClientRect();
+     const bounds=s=>row.querySelector(s).getBoundingClientRect();
+     const marks=row.querySelectorAll('.bc-combined-mark');
+     const gap=marks[1].getBoundingClientRect().left-marks[0].getBoundingClientRect().right;
+     return {left:bounds('.bc-combined-rank').left-card.left,right:card.right-bounds('.bc-combined-total').right,
+       rankAlign:getComputedStyle(row.querySelector('.bc-combined-rank')).textAlign,gap};
+   });
+   assert.deepEqual(spacing,{left:15,right:15,rankAlign:'start',gap:9});
+   if(width===390) console.log('Rank and total layout edge inset, actual square gap:',spacing);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
    assert(await rows.evaluateAll(items => items.every(row => row.querySelector('.bc-combined-boulders').getBoundingClientRect().right <= row.querySelector('.bc-combined-total').getBoundingClientRect().left)));
  }
