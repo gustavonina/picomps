@@ -72,10 +72,12 @@ const score = async (zero=false) => {
    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
    await page.waitForFunction(() => {
      const box = (sel) => document.querySelector(sel).getBoundingClientRect();
-     return box('.bc-judge-lock').bottom <= 0 && box('.bc-score-save-row').top >= 0 && box('.bc-score-save-row').bottom <= innerHeight - 63;
+     return box('.bc-judge-lock').bottom <= 0 && box('.bc-score-submit .bc-btn-act').top >= 0 && box('.bc-score-submit .bc-btn-act').bottom <= innerHeight - 63;
    });
-   assert.equal(await page.locator('#judge-save-boulder strong').textContent(), 'B1');
-   assert.equal(await button('Save score').getAttribute('aria-describedby'), 'judge-save-boulder');
+   assert.equal(await page.locator('.bc-score-submit > .bc-muted').first().textContent(), 'Test Alex');
+   assert.equal(await page.locator('.bc-score-submit button').count(),1);
+   assert.equal(await lock.textContent(),'B1');
+   assert.equal(await button('Save score').evaluate(el => el.getBoundingClientRect().width), await page.locator('.bc-score-submit').evaluate(el => el.getBoundingClientRect().width));
    await page.screenshot({path: process.env.SCROLL_SAVE_SHOT});
  }
  await button(zero?'Save 0.0':'Save score').click();
@@ -144,7 +146,6 @@ try {
  await completion.getByRole('button',{name:'Switch to B3',exact:true}).click();
  await completion.waitFor({state:'hidden'});
  assert.equal(await lock.textContent(),'B3');
- assert.equal(await page.locator('#judge-save-boulder strong').textContent(),'B3');
  assert.equal(judgeWrites,9);
  assert.match(await page.locator('.bc-now').innerText(), /1 · Test Alex/);
  assert.match(await page.locator('.bc-now').innerText(), /1 of 4/);

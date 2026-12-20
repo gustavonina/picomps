@@ -471,10 +471,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                         </div>
                         <div className="bc-score-submit">
                             <span className="bc-muted">{curA.name}</span>
-                            <div className="bc-score-save-row">
-                                <span id="judge-save-boulder" className="bc-score-save-boulder"><span>Boulder</span><strong>{curB.name}</strong></span>
-                                <button type="button" className="bc-btn bc-btn-act" aria-describedby="judge-save-boulder" disabled={editDisabled || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
-                            </div>
+                            <button type="button" className="bc-btn bc-btn-act" disabled={editDisabled || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
                             {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : <div className="bc-muted" role="status">{hasScoreToSave ? 'Not saved yet' : cur ? 'Score saved' : 'Nothing saved for this boulder'}</div>}
                             {offerFollowing && following && <button ref={nextAthleteButton} type="button" className="bc-btn bc-btn-secondary bc-judge-next-athlete" disabled={editDisabled} onClick={() => choose(() => {
                                 setSelA(following.id); timer.reset(); window.scrollTo(0,0);
