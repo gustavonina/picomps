@@ -360,9 +360,9 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-combined-rank { grid-column: 1; grid-row: 1; align-self: center; color: #4fd1a5; font-weight: 750; font-size: 20px; text-align: center; }
 .bc-combined-name { grid-column: 2; align-self: center; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
 .bc-combined-total { grid-column: 3; grid-row: 1 / span 2; align-self: center; text-align: right; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.bc-combined-boulders { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px 2px; }
-.bc-combined-boulder { display: grid; justify-items: center; align-content: end; min-width: 26px; max-width: 82px; gap: 2px; line-height: 1.15; font-size: 11px; text-align: center; }
-.bc-combined-mark { width: 17px; height: 16px; border: 1px solid #6e788d; border-radius: 4px; box-sizing: border-box; }
+.bc-combined-boulders { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px 6px; }
+.bc-combined-boulder { display: grid; justify-items: center; align-content: end; min-width: 22px; max-width: 82px; gap: 2px; line-height: 1.15; font-size: 11px; text-align: center; }
+.bc-combined-mark { width: 22px; height: 22px; border: 1px solid #6e788d; border-radius: 4px; box-sizing: border-box; }
 .bc-combined-score { color: #a9aebb; font-variant-numeric: tabular-nums; }
 .bc-combined-top .bc-combined-mark { border-color: #73dba6; background: #73dba6; }
 .bc-combined-top .bc-combined-score { color: #8fe5b4; }
