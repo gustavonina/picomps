@@ -306,6 +306,8 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const [nextBoulder, setNextBoulder] = useState('');
     const nextDialog = React.useRef<HTMLDialogElement>(null);
     const stayButton = React.useRef<HTMLButtonElement>(null);
+    const athleteHeader = React.useRef<HTMLDivElement>(null);
+    const restartRotation = React.useRef(false);
     const [replacing, setReplacing] = useState<JudgeDraft | null>(null);
     const overwriteDialog = React.useRef<HTMLDialogElement>(null);
     const cancelReplace = React.useRef<HTMLButtonElement>(null);
@@ -339,7 +341,14 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     React.useEffect(() => {
         const modal = nextDialog.current;
         if (showNext && modal && !modal.open) { modal.showModal(); stayButton.current?.focus(); }
-        else if (!showNext && modal?.open) { modal.close(); stay(); }
+        else if (!showNext && modal?.open) {
+            modal.close(); stay();
+            if (restartRotation.current) {
+                restartRotation.current = false;
+                athleteHeader.current?.focus({preventScroll: true});
+                window.scrollTo(0, 0);
+            }
+        }
     }, [showNext]);
     const chosenB = boulders.find(b => b.id === candidate);
     const key = compId + '|' + curA?.id + '|' + curB?.id;
@@ -443,7 +452,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                         {!curA ? <span className="bc-muted">There are no athletes to score in this class.</span> : <>
                         <div className="bc-athrow">
                             <button type="button" className="bc-mini" disabled={busy || athleteIndex <= 0} onClick={() => choose(() => { setSelA(athletes[athleteIndex - 1].id); timer.reset(); })} aria-label="Previous athlete">‹</button>
-                            <div className="bc-now"><b>{curA.bib != null ? curA.bib + ' · ' : ''}{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
+                            <div className="bc-now" ref={athleteHeader} tabIndex={-1}><b>{curA.bib != null ? curA.bib + ' · ' : ''}{curA.name}</b><div className="bc-muted">{athletes.indexOf(curA) + 1} of {athletes.length}</div></div>
                             <button type="button" className="bc-mini" disabled={busy || athleteIndex >= athletes.length - 1} onClick={() => choose(() => { setSelA(athletes[athleteIndex + 1].id); timer.reset(); })} aria-label="Next athlete">›</button>
                         </div>
                         {showTimer === true && !closed && <TimerCard left={timer.left} running={timer.running} onStart={timer.start} onPause={timer.pause} onReset={timer.reset} />}
@@ -461,8 +470,11 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                             {(base.zone || base.top) && <button type="button" className="bc-clear" disabled={editDisabled} onClick={base.top ? clearTop : clearZone}>{base.top ? 'Undo top' : 'Undo zone'}</button>}
                         </div>
                         <div className="bc-score-submit">
-                            <span className="bc-muted">{curA.name} · {curB.name}</span>
-                            <button type="button" className="bc-btn bc-btn-act" disabled={editDisabled || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
+                            <span className="bc-muted">{curA.name}</span>
+                            <div className="bc-score-save-row">
+                                <span id="judge-save-boulder" className="bc-score-save-boulder"><span>Boulder</span><strong>{curB.name}</strong></span>
+                                <button type="button" className="bc-btn bc-btn-act" aria-describedby="judge-save-boulder" disabled={editDisabled || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
+                            </div>
                             {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : <div className="bc-muted" role="status">{hasScoreToSave ? 'Not saved yet' : cur ? 'Score saved' : 'Nothing saved for this boulder'}</div>}
                             {offerFollowing && following && <button ref={nextAthleteButton} type="button" className="bc-btn bc-btn-secondary bc-judge-next-athlete" disabled={editDisabled} onClick={() => choose(() => {
                                 setSelA(following.id); timer.reset(); window.scrollTo(0,0);
@@ -485,7 +497,7 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                     </div>
                     <div className="bc-judge-actions">
                         <button ref={stayButton} type="button" className="bc-btn bc-btn-secondary" onClick={stay}>Stay on {curB.name}</button>
-                        <button type="button" className="bc-btn bc-btn-primary" disabled={!nextChoice || busy || !!draft} onClick={() => { if (nextChoice && !draft && !busy && curComp?.is_active) commitLock(nextChoice.id); }}>{nextChoice ? 'Switch to ' + nextChoice.name : 'Switch boulder'}</button>
+                        <button type="button" className="bc-btn bc-btn-primary" disabled={!nextChoice || busy || !!draft} onClick={() => { if (nextChoice && !draft && !busy && curComp?.is_active) { restartRotation.current = true; setSelA(athletes[0]?.id || ''); commitLock(nextChoice.id); } }}>{nextChoice ? 'Switch to ' + nextChoice.name : 'Switch boulder'}</button>
                     </div>
                 </>}
             </dialog>

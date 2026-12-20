@@ -379,8 +379,13 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-score-submit .bc-btn { min-height: 52px; font-size: 18px; }
 .bc-score-submit .bc-banner { padding: 6px 8px; }
 
-/* Judge safety: the current station stays visible during scoring. */
-.bc-judge-lock { position: sticky; top: 5px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #397766; border-radius: 12px; background: #152b29; box-shadow: 0 3px 8px #0e101499; }
+/* Keep the save destination visible without pinning the lock panel. */
+.bc-score-save-row { display: grid; grid-template-columns: fit-content(38%) minmax(0, 1fr); gap: 8px; }
+.bc-score-save-row .bc-btn { white-space: normal; }
+.bc-score-save-boulder { display: flex; flex-direction: column; justify-content: center; padding: 5px 10px; border: 1px solid #397766; border-radius: 10px; background: #152b29; line-height: 1.15; }
+.bc-score-save-boulder > span { color: #a8e5d5; font-size: 11px; }
+.bc-score-save-boulder strong { font-size: 17px; overflow-wrap: anywhere; }
+.bc-judge-lock { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #397766; border-radius: 12px; background: #152b29; box-shadow: 0 3px 8px #0e101499; }
 .bc-judge-lock > div { min-width: 0; }
 .bc-judge-lock-label { color: #a8e5d5; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .055em; }
 .bc-judge-lock strong { display: block; font-size: 34px; line-height: 1.05; overflow-wrap: anywhere; }
