@@ -11,7 +11,7 @@ export type CompData = {
     error: string;
     loadedAt: Date | null;
     loading: boolean;
-    refresh: () => Promise<void>;
+    refresh: () => Promise<(Pick<CompData, 'compId' | 'athletes' | 'boulders' | 'results'> & { judgingOpen: boolean }) | undefined>;
     noteWrite: () => void;
 };
 
@@ -50,12 +50,14 @@ export function useCompData(pollMs: number, pick: string | null, publicOnly = fa
             setResults(r);
             setError('');
             setLoadedAt(new Date());
+            return { compId: chosen?.id || '', athletes: a, boulders: b, results: r, judgingOpen: !!chosen?.is_active };
         } catch (e) {
             if (request < lastApplied.current) return;
             lastApplied.current = request;
             setError(e instanceof Error ? e.message : String(e));
+        } finally {
+            if (request === lastApplied.current) setLoading(false);
         }
-        setLoading(false);
     }, [publicOnly]);
 
     useEffect(() => {

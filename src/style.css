@@ -399,3 +399,11 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-judge-score-compare div { background: #0e1014; border-radius: 10px; padding: 9px 10px; }
 .bc-judge-score-compare dt { color: #c4cad3; font-size: 13px; }
 .bc-judge-score-compare dd { margin: 1px 0 0; font-size: 26px; font-weight: 750; }
+
+.bc-judge-next h3 { margin-top: 3px; }
+.bc-judge-next .bc-judge-choices { margin: 14px 0; }
+
+.bc-score-submit .bc-judge-next-athlete { scroll-margin-bottom: 72px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; text-align: left; line-height: 1.2; white-space: normal; }
+.bc-judge-next-athlete > span:first-child { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.bc-judge-next-athlete > span:first-child > span { color: #c4cad3; font-size: 13px; }
+.bc-judge-next-athlete > span:last-child { font-size: 24px; }

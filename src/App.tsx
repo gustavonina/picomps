@@ -302,6 +302,10 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const [selB, setSelB] = useState(() => readJudgeLock(compId));
     const [choosingBoulder, setChoosingBoulder] = useState(false);
     const [candidate, setCandidate] = useState('');
+    const [completedBoulder, setCompletedBoulder] = useState('');
+    const [nextBoulder, setNextBoulder] = useState('');
+    const nextDialog = React.useRef<HTMLDialogElement>(null);
+    const stayButton = React.useRef<HTMLButtonElement>(null);
     const [replacing, setReplacing] = useState<JudgeDraft | null>(null);
     const overwriteDialog = React.useRef<HTMLDialogElement>(null);
     const cancelReplace = React.useRef<HTMLButtonElement>(null);
@@ -323,6 +327,20 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const curA = athletes.find(a => a.id === selA) || athletes[0];
     const curB = boulders.find(b => b.id === selB);
     const picking = !curB || choosingBoulder;
+    const isComplete = (boulder: string, roster: typeof athletes, saved: Result[]) => {
+        const done = new Set(saved.filter(r => r.boulder_id === boulder && r.comp_id === compId).map(r => r.athlete_id));
+        return roster.length > 0 && roster.every(a => done.has(a.id));
+    };
+    const nextChoices = boulders.filter(b => b.id !== curB?.id && !isComplete(b.id, athletes, results));
+    const nextChoice = nextChoices.find(b => b.id === nextBoulder);
+    const showNext = !!curB && completedBoulder === curB.id && !!curComp?.is_active
+        && !picking && nextChoices.length > 0 && isComplete(curB.id, athletes, results);
+    const stay = () => { setCompletedBoulder(''); setNextBoulder(''); };
+    React.useEffect(() => {
+        const modal = nextDialog.current;
+        if (showNext && modal && !modal.open) { modal.showModal(); stayButton.current?.focus(); }
+        else if (!showNext && modal?.open) { modal.close(); stay(); }
+    }, [showNext]);
     const chosenB = boulders.find(b => b.id === candidate);
     const key = compId + '|' + curA?.id + '|' + curB?.id;
     const cur = curA && curB ? results.find(r => r.athlete_id === curA.id && r.boulder_id === curB.id) : undefined;
@@ -346,12 +364,15 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     }, [draft, busy, props.guard]); // eslint-disable-line react-hooks/exhaustive-deps
     const choose = (fn: () => void) => { if (guard()) fn(); };
     const changed = () => setNotice({ key, msg: { kind: 'error', text: 'This score changed elsewhere. Check the latest score before entering it again.' } });
+    const commitLock = (id: string) => {
+        if (selB !== id) timer.reset();
+        storeJudgeLock(compId, id); setSelB(id); setChoosingBoulder(false); setCandidate(''); stay();
+    };
     const lock = () => {
         if (!chosenB || busy || !curComp?.is_active) return;
         // Resuming the same boulder keeps its draft; a change runs the existing discard guard first.
         if (draft && draft.score.boulder_id !== chosenB.id && !guard()) return;
-        if (selB !== chosenB.id) timer.reset();
-        storeJudgeLock(compId, chosenB.id); setSelB(chosenB.id); setChoosingBoulder(false); setCandidate('');
+        commitLock(chosenB.id);
     };
     const save = async (confirmed?: JudgeDraft) => {
         if (busy || picking || !active || !curA || !curB || !curComp?.is_active) return;
@@ -363,7 +384,14 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
         setBusy(true); setNotice(null); data.noteWrite();
         try {
             await db.saveJudgeScore({ comp_id: compId, athlete_id: curA.id, boulder_id: curB.id, zone, top, attempts_to_zone, attempts_to_top }, auth.pin, active.baseline);
-            await data.refresh();
+            const refreshed = await data.refresh();
+            if (!active.baseline && refreshed?.compId === compId && refreshed.judgingOpen) {
+                const currentRoster = refreshed.athletes.filter(a => !a.format_dns);
+                if (refreshed.boulders.some(b => b.id === curB.id) && isComplete(curB.id, currentRoster, refreshed.results)
+                    && refreshed.boulders.some(b => b.id !== curB.id && !isComplete(b.id, currentRoster, refreshed.results))) {
+                    setNextBoulder(''); setCompletedBoulder(curB.id);
+                }
+            }
             setSessionAttempts(a => ({...a, [key]: active.count}));
             updateDraft(null); setNotice({ key, msg: { kind: 'ok', text: 'Saved ' + (boulderTenths(active.score)/10).toFixed(1) + ' points.' } });
         } catch (e) { setNotice({key, msg:{ kind:'error', text:e instanceof Error ? e.message : 'Score not saved. Try again.' }}); }
@@ -379,6 +407,12 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
     const hasScoreToSave = !!active && (!zero || count > 0 || !!cur);
     const athleteIndex = athletes.findIndex(a => a === curA);
     const msg = notice?.key === key ? notice.msg : null;
+    const following = athleteIndex >= 0 ? athletes[athleteIndex + 1] : undefined;
+    const offerFollowing = !!following && msg?.kind === 'ok' && !draft && !!curB && !isComplete(curB.id, athletes, results);
+    const nextAthleteButton = React.useRef<HTMLButtonElement>(null);
+    React.useEffect(() => {
+        if (offerFollowing && curComp?.is_active) nextAthleteButton.current?.scrollIntoView({block: 'nearest'});
+    }, [offerFollowing, curComp?.is_active]);
     const closed = !curComp?.is_active;
     const editDisabled = busy || closed;
 
@@ -430,11 +464,31 @@ function RunTab(props: { data: ReturnType<typeof useCompData>; auth: { pin: stri
                             <span className="bc-muted">{curA.name} · {curB.name}</span>
                             <button type="button" className="bc-btn bc-btn-act" disabled={editDisabled || !hasScoreToSave} onClick={() => void save()}>{busy ? 'Saving…' : zero ? 'Save 0.0' : 'Save score'}</button>
                             {msg ? <Banner kind={msg.kind}>{msg.text}</Banner> : <div className="bc-muted" role="status">{hasScoreToSave ? 'Not saved yet' : cur ? 'Score saved' : 'Nothing saved for this boulder'}</div>}
+                            {offerFollowing && following && <button ref={nextAthleteButton} type="button" className="bc-btn bc-btn-secondary bc-judge-next-athlete" disabled={editDisabled} onClick={() => choose(() => {
+                                setSelA(following.id); timer.reset(); window.scrollTo(0,0);
+                            })}>
+                                <span><span>Next athlete</span><b>{following.bib != null ? following.bib + ' · ' : ''}{following.name}</b></span>
+                                <span aria-hidden="true">›</span>
+                            </button>}
                         </div>
                         </>}
                     </>
                 )}
             </div>
+            <dialog ref={nextDialog} className="bc-judge-dialog bc-judge-next" aria-labelledby="next-boulder-title" aria-describedby="next-boulder-description" onCancel={(event) => { event.preventDefault(); stay(); }}>
+                {showNext && curB && <>
+                    <span className="bc-judge-lock-label">All scores saved</span>
+                    <h3 id="next-boulder-title">{curB.name} complete</h3>
+                    <p id="next-boulder-description">All {athletes.length} athletes in this class have a saved score on {curB.name}. Pick an unfinished boulder or stay here.</p>
+                    <div className="bc-judge-choices" aria-label="Unfinished boulders">
+                        {nextChoices.map(b => <button key={b.id} type="button" className={'bc-chip' + (nextBoulder === b.id ? ' bc-chip-on' : '')} aria-pressed={nextBoulder === b.id} onClick={() => setNextBoulder(b.id)}>{b.name}</button>)}
+                    </div>
+                    <div className="bc-judge-actions">
+                        <button ref={stayButton} type="button" className="bc-btn bc-btn-secondary" onClick={stay}>Stay on {curB.name}</button>
+                        <button type="button" className="bc-btn bc-btn-primary" disabled={!nextChoice || busy || !!draft} onClick={() => { if (nextChoice && !draft && !busy && curComp?.is_active) commitLock(nextChoice.id); }}>{nextChoice ? 'Switch to ' + nextChoice.name : 'Switch boulder'}</button>
+                    </div>
+                </>}
+            </dialog>
             <dialog ref={overwriteDialog} className="bc-judge-dialog" aria-labelledby="replace-score-title" aria-describedby="replace-score-description" onCancel={(event) => { event.preventDefault(); setReplacing(null); }}>
                 {replacing && <>
                     <h3 id="replace-score-title">Replace saved score?</h3>
