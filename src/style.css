@@ -356,7 +356,7 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 /* Results: rank, total and individual boulders share one athlete row. */
 .bc-combined-list { display: grid; }
 .bc-combined-athlete { display: grid; grid-template-columns: minmax(29px,auto) minmax(0,1fr) auto; gap: 5px 8px; align-items: start; padding: 10px 4px; }
-.bc-combined-athlete + .bc-combined-athlete { border-top: 1px solid #2b3040; }
+.bc-combined-athlete + .bc-combined-athlete { border-top: 1px solid #2b3040; padding-top: 5px; }
 .bc-combined-rank { grid-column: 1; grid-row: 1; align-self: center; color: #4fd1a5; font-weight: 750; font-size: 20px; text-align: start; }
 .bc-combined-name { grid-column: 2; align-self: center; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
 .bc-combined-total { grid-column: 3; grid-row: 1 / span 2; align-self: center; text-align: right; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
