@@ -16,7 +16,7 @@ const f=await call('admin_create_comp_format',['Sample linked rounds',2026,JSON.
 const e=(await read('select event_id from comp_format_rounds where series_id=$1 order by position',[f.series_id])).map(a=>a.event_id);
 await read(`insert into athletes(comp_id,name,order_index,person_id) select $1,name,row_number() over (order by name),id from people`,[f.first_id]);
 const server=createServer(async(req,res)=>{
-  try {const file=req.url==='/'?'index.html':req.url.split('?')[0].slice(1); const data=await readFile(resolve('docs',file)); res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(data);}
+  try {const file=req.url==='/'?'index.html':req.url.split('?')[0].slice(1); const data=await readFile(resolve(process.env.PAGES_TEST_DIR || 'docs',file)); res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(data);}
   catch {res.statusCode=404;res.end('Missing');}
 }).listen(0,'127.0.0.1');
 await new Promise(r=>server.once('listening',r));
@@ -74,6 +74,26 @@ try {
  await page.getByRole('heading',{name:'Manage judging'}).scrollIntoViewIfNeeded();
  await page.getByText('U13 M · Closed',{exact:true}).locator('..').getByRole('button',{name:'Open'}).click(); await page.getByText('Judging open.',{exact:true}).waitFor();
  await tab('Judge').click(); await page.locator('input[type=password]').fill('2580'); await button('Open judge console').click();
+ const snapJudge = async (state) => {
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:`/downloads/picomps-delete-judge-safety-${state}.png`});
+ };
+ const switchTo = async (boulder, decision) => {
+  await button('Switch boulder').click();
+  assert.equal(await button('+ Attempt').count(),0);
+  await button(boulder).click();
+  if (decision) page.once('dialog',d=>d[decision]());
+  await button(`Switch to ${boulder}`).click();
+ };
+ await page.getByRole('heading',{name:'Choose your boulder'}).waitFor();
+ assert.equal(await button('Lock boulder').isDisabled(),true);
+ assert.equal(await button('+ Attempt').count(),0);
+ await button('B1').click();
+ await snapJudge('1-pick');
+ await button('Lock to B1').click();
+ await page.locator('.bc-judge-lock strong').filter({hasText:'B1'}).waitFor();
+ assert.equal(await button('B2').count(),0);
+ await snapJudge('2-locked');
  assert.equal(await button('Save score').isDisabled(),true);
  await button('+ Attempt').click(); await button('Top').click();
  assert.equal(judgeWrites,0);
@@ -82,9 +102,14 @@ try {
  await capture('picomps-judge-top-draft');
  await button('Save score').click(); await page.getByText('Saved 25.0 points.',{exact:true}).waitFor();
  assert.equal(judgeWrites,1);
- await button('B2').click(); await page.getByText('Nothing saved for this boulder',{exact:true}).waitFor();
+ await button('Switch boulder').click(); await button('B2').click();
+ await snapJudge('3-switch');
+ await button('Switch to B2').click();
+ await page.getByText('Nothing saved for this boulder',{exact:true}).waitFor();
  await button('+ Attempt').click();
- page.once('dialog',d=>d.dismiss()); await button('B1').click();
+ await switchTo('B1','dismiss');
+ await button('Cancel').click();
+ assert.equal(await page.locator('.bc-judge-lock strong').textContent(),'B2');
  await page.getByText('Not saved yet',{exact:true}).waitFor();
  await capture('picomps-judge-zero-draft');
  failNext=true;
@@ -95,15 +120,27 @@ try {
  assert.equal(judgeWrites,2);
  assert.deepEqual((await read('select top,zone from results order by top desc')), [{top:true,zone:true},{top:false,zone:false}]);
  await button('Undo top').count().then(n=>assert.equal(n,0));
- await button('B1').click(); await button('Undo top').click();
+ await switchTo('B1'); await button('Undo top').click();
+ const overwrite=page.getByRole('dialog',{name:'Replace saved score?'});
+ await button('Save score').click(); await overwrite.waitFor();
+ assert.equal(await overwrite.getByRole('button',{name:'Cancel'}).evaluate(el=>el===document.activeElement),true);
+ assert.match(await overwrite.innerText(),/Test Alex.*B1/s);
+ assert.match(await overwrite.innerText(),/25\.0.*10\.0/s);
+ await page.screenshot({path:'/downloads/picomps-delete-judge-safety-4-overwrite.png'});
+ assert.equal(judgeWrites,2);
+ await overwrite.getByRole('button',{name:'Cancel'}).click();
+ await overwrite.waitFor({state:'hidden'});
+ assert.equal(judgeWrites,2);
+ await button('Save score').click(); await overwrite.waitFor();
  await read("update results set updated_at=now()+interval '1 minute' where top");
- await button('Save score').click(); await page.getByText('This score changed elsewhere. Check the latest score before entering it again.',{exact:true}).waitFor();
+ await overwrite.getByRole('button',{name:'Replace score'}).click();
+ await page.getByText('This score changed elsewhere. Check the latest score before entering it again.',{exact:true}).waitFor();
  assert.equal(judgeWrites,2);
  page.once('dialog',d=>d.accept());
  await tab('Admin').click();
  await page.getByRole('tablist',{name:'Admin sections'}).getByRole('tab',{name:'Comps',exact:true}).click();
  await page.getByRole('button',{name:/^Sample linked rounds/}).click();
- const deleteButton=button('Delete competition');
+ const deleteButton=button('Delete');
  await deleteButton.click();
  const modal=page.getByRole('dialog',{name:'Delete Sample linked rounds?'});
  await modal.waitFor();

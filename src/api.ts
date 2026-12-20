@@ -249,6 +249,7 @@ export const db = {
         if (baseline) {
             const route = 'results?select=id' + cf(r.comp_id || '') + '&athlete_id=eq.' + encodeURIComponent(r.athlete_id)
                 + '&boulder_id=eq.' + encodeURIComponent(r.boulder_id)
+                + (baseline.id ? '&id=eq.' + encodeURIComponent(baseline.id) : '')
                 + '&updated_at=' + (baseline.updated_at ? 'eq.' + encodeURIComponent(baseline.updated_at) : 'is.null');
             saved = await request(route, { method: 'PATCH', body, jpin: pin, prefer: 'return=representation' });
         } else {

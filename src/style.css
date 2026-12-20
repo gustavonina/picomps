@@ -378,3 +378,24 @@ select.bc-input:dir(rtl) { background-position: left 14px center; }
 .bc-score-submit { display: flex; flex-direction: column; gap: 6px; text-align: center; border-top: 1px solid #2c3140; padding-top: 10px; }
 .bc-score-submit .bc-btn { min-height: 52px; font-size: 18px; }
 .bc-score-submit .bc-banner { padding: 6px 8px; }
+
+/* Judge safety: the current station stays visible during scoring. */
+.bc-judge-lock { position: sticky; top: 5px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #397766; border-radius: 12px; background: #152b29; box-shadow: 0 3px 8px #0e101499; }
+.bc-judge-lock > div { min-width: 0; }
+.bc-judge-lock-label { color: #a8e5d5; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .055em; }
+.bc-judge-lock strong { display: block; font-size: 34px; line-height: 1.05; overflow-wrap: anywhere; }
+.bc-judge-lock .bc-btn { flex: 0 0 auto; min-height: 44px; font-size: 14px; }
+.bc-judge-pick { display: grid; gap: 12px; padding: 4px; }
+.bc-judge-pick h3, .bc-judge-dialog h3 { margin: 0; font-size: 22px; line-height: 1.2; }
+.bc-judge-pick p, .bc-judge-dialog p { margin: 0; }
+.bc-judge-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(72px,1fr)); gap: 8px; }
+.bc-judge-choices .bc-chip { min-height: 48px; white-space: normal; overflow-wrap: anywhere; }
+.bc-judge-actions { display: flex; gap: 8px; }
+.bc-judge-actions .bc-btn { flex: 1; min-height: 48px; white-space: normal; }
+.bc-judge-dialog { color: #f1f2f4; background: #161922; border: 1px solid #494352; width: min(calc(100% - 28px),400px); padding: 16px; border-radius: 16px; box-sizing: border-box; }
+.bc-judge-dialog::backdrop { background: #07090dbb; }
+.bc-judge-dialog p { margin-top: 6px; color: #c4cad3; overflow-wrap: anywhere; }
+.bc-judge-score-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+.bc-judge-score-compare div { background: #0e1014; border-radius: 10px; padding: 9px 10px; }
+.bc-judge-score-compare dt { color: #c4cad3; font-size: 13px; }
+.bc-judge-score-compare dd { margin: 1px 0 0; font-size: 26px; font-weight: 750; }
