@@ -14,6 +14,9 @@ const roundSeconds = (r: string) => (r === 'Semi' ? 300 : 240);
 type CompStatus = 'setup' | 'live' | 'past';
 const evStatus = (c: Comp): CompStatus => (c.event_id && (c.ev_status === 'setup' || c.ev_status === 'live' || c.ev_status === 'past') ? (c.is_active ? 'live' : c.ev_status) : c.is_active ? 'live' : 'past');
 const firstOf = (cls: Comp[]): Comp | undefined => AGES.map((a) => cls.find((c) => c.category.split(' ')[0] === a)).find((c) => !!c) || cls[0];
+const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const dateOf = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10))) : new Date(s);
+const compDate = (c: Comp) => c.ev_date || c.created_at;
 type CompGroup = { key: string; eid: string; name: string; round: string; date: string; status: CompStatus; hidden: boolean; cls: Comp[]; legacy?: Comp };
 function buildGroups(comps: Comp[]): CompGroup[] {
     const keys: string[] = []; const out: CompGroup[] = [];
@@ -23,7 +26,7 @@ function buildGroups(comps: Comp[]): CompGroup[] {
         keys.push(key);
         const all = c.event_id ? comps.filter((x) => x.event_id === c.event_id) : [c];
         const used = all.filter((x) => !x.hidden && (x.n_athletes || 0) > 0);
-        out.push({ key, eid: c.event_id || '', name: c.name, round: c.round, date: all.reduce((m, x) => (x.created_at < m ? x.created_at : m), all[0].created_at), status: c.event_id ? (all.some((x) => x.is_active) ? 'live' : evStatus(c)) : evStatus(c), hidden: !!c.ev_hidden, cls: used.length && !(c.event_id && evStatus(c) === 'setup' && !all.some((x) => x.is_active)) ? used : all, legacy: c.event_id ? undefined : c });
+        out.push({ key, eid: c.event_id || '', name: c.name, round: c.round, date: c.ev_date || all.reduce((m, x) => (x.created_at < m ? x.created_at : m), all[0].created_at), status: c.event_id ? (all.some((x) => x.is_active) ? 'live' : evStatus(c)) : evStatus(c), hidden: !!c.ev_hidden, cls: used.length && !(c.event_id && evStatus(c) === 'setup' && !all.some((x) => x.is_active)) ? used : all, legacy: c.event_id ? undefined : c });
     }
     return out;
 }
@@ -57,7 +60,7 @@ function CompList(props: { comps: Comp[]; compId: string; onPick: (id: string) =
                 <div className="bc-comprow" key={c.id}>
                     <button type="button" className={'bc-compbtn' + (c.id === props.compId ? ' bc-tab-on' : '')} onClick={() => props.onPick(c.id)}>
                         <span className="bc-list-name">{compLabel(c)}</span>
-                        {!props.onToggle && <span className="bc-muted">{c.is_active ? 'Live' : new Date(c.created_at).toLocaleDateString()}</span>}
+                        {!props.onToggle && <span className="bc-muted">{c.is_active ? 'Live' : dateOf(compDate(c)).toLocaleDateString()}</span>}
                     </button>
                     {props.onToggle && <button type="button" className={'bc-livebtn' + (c.is_active ? ' bc-livebtn-on' : '') + (ask === c.id ? ' bc-ask' : '')} disabled={props.busy} onClick={() => { if (c.is_active && ask !== c.id) { setAsk(c.id); return; } setAsk(''); props.onToggle!(c); }} aria-label={(c.is_active ? 'End comp: ' : 'Set live: ') + compLabel(c)}>{c.is_active ? (ask === c.id ? 'Sure? End' : 'End comp') : 'Set live'}</button>}
                 </div>))}
@@ -74,7 +77,7 @@ function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
     const liveNow = shown.filter((g) => g.status === 'live');
     if (liveNow.length) months.push({ label: 'Live', items: liveNow });
     for (const g of shown.filter((x) => x.status === 'past')) {
-        const label = 'Past · ' + new Date(g.date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        const label = 'Past · ' + dateOf(g.date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
         const last = months[months.length - 1];
         if (last && last.label === label) last.items.push(g); else months.push({ label, items: [g] });
     }
@@ -91,7 +94,7 @@ function HistoryTab(props: { comps: Comp[]; onOpen: (id: string) => void }) {
                         <div className="bc-comprow" key={g.key}>
                             <button type="button" className="bc-compbtn" onClick={() => { const f = g.legacy || firstOf(g.cls); if (f) props.onOpen(f.id); }}>
                                 <span className="bc-list-name">{g.name}{g.round ? ' · ' + g.round : ''}</span>
-                                <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'} · {new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                                <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'} · {dateOf(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
                             </button>
                         </div>))}
                 </div>))}
@@ -128,7 +131,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
     if (live.length) sections.push({ label: 'Live', items: live });
     if (setup.length) sections.push({ label: 'Setup', items: setup });
     for (const g of shown.filter((x) => x.status === 'past')) {
-        const label = 'Past · ' + new Date(g.date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        const label = 'Past · ' + dateOf(g.date).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
         const last = sections[sections.length - 1];
         if (last && last.label === label) last.items.push(g); else sections.push({ label, items: [g] });
     }
@@ -137,7 +140,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
             <div className="bc-comprow">
                 <button type="button" className={'bc-compbtn' + (open ? ' bc-tab-on' : '')} aria-expanded={open} onClick={() => setOpenKey(open ? '' : g.key)}>
                     <span className="bc-list-name">{nested ? g.round : g.name + (g.round ? ' · ' + g.round : '')}</span>
-                    <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'}{g.hidden ? ' · hidden' : ''}{nested ? ' · ' + (g.status==='live'?'Live':g.status==='setup'?'Setup':'Past') : ' · ' + new Date(g.date).toLocaleDateString('en-GB', { day:'numeric',month:'short' })}</span>
+                    <span className="bc-muted">{g.cls.length === 1 ? g.cls[0].category : g.cls.length + ' classes'}{g.hidden ? ' · hidden' : ''}{nested ? ' · ' + (g.status==='live'?'Live':g.status==='setup'?'Setup':'Past') : ' · ' + dateOf(g.date).toLocaleDateString('en-GB', { day:'numeric',month:'short' })}</span>
                 </button>
             </div>
             {open && (
@@ -172,7 +175,7 @@ function CoachCompsTab(props: { comps: Comp[]; formats: ReturnType<typeof useFor
         return <div key={item.key} className="bc-comp-series">
             <button type="button" className={'bc-compbtn'+(open?' bc-tab-on':'')} aria-expanded={open} onClick={()=>{setOpenSeries(open?null:item.key);setOpenKey('');}}>
                 <span className="bc-list-name">{item.name}</span>
-                <span className="bc-muted">{item.rounds.length} rounds · {new Date(item.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} <span aria-hidden="true">{open?'▴':'▾'}</span></span>
+                <span className="bc-muted">{item.rounds.length} rounds · {dateOf(item.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})} <span aria-hidden="true">{open?'▴':'▾'}</span></span>
             </button>
             {open && <div className="bc-comp-series-rounds" aria-label={item.name+' rounds'}>{item.rounds.map(g=>row(g,true))}<button type="button" className="bc-btn bc-btn-danger" disabled={props.busy} onClick={()=>props.onDelete(item.rounds[0].eid)}>Delete</button></div>}
         </div>;
@@ -612,6 +615,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [nvAges, setNvAges] = useState<string[]>([]);
     const [nvG, setNvG] = useState<Record<string, string[]>>({});
     const [nvYear, setNvYear] = useState(new Date().getFullYear());
+    const [nvDate, setNvDate] = useState(todayYmd());
     const [nvFill, setNvFill] = useState(true);
     const [nvSrc, setNvSrc] = useState<'all' | 'groups'>('all');
     const [nvGroups, setNvGroups] = useState<string[]>([]);
@@ -621,6 +625,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
     const [eeFor, setEeFor] = useState('');
     const [eeName, setEeName] = useState('');
     const [eeRound, setEeRound] = useState('');
+    const [eeDate, setEeDate] = useState('');
     const [eeAges, setEeAges] = useState<string[]>([]);
     const [eeG, setEeG] = useState<Record<string, string[]>>({});
     if (curComp && curComp.event_id && eeFor !== curComp.event_id) {
@@ -628,7 +633,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         const ag = AGES.filter((x) => cl.some((c) => c.category.split(' ')[0] === x));
         const gg: Record<string, string[]> = {};
         for (const x of ag) gg[x] = cl.filter((c) => c.category.split(' ')[0] === x).map((c) => c.category.split(' ')[1]);
-        setEeFor(curComp.event_id); setEeName(curComp.name); setEeRound(curComp.round); setEeAges(ag); setEeG(gg);
+        setEeFor(curComp.event_id); setEeName(curComp.name); setEeRound(curComp.round); setEeDate((curComp.ev_date || curComp.created_at || '').slice(0, 10)); setEeAges(ag); setEeG(gg);
     }
     const wallImages = useImages(wall);
     const loadWall = async () => {
@@ -803,7 +808,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
         let made: Comp[];
         if (nvFormat === 'single') {
             if (!validStages(nvStages)) throw new Error('Check the boulder counts.');
-            const ev = await db.createEvent({name,round:nvRound,round_seconds:secs,season_year:nvYear,hidden:nvPrivate},pin);
+            const ev = await db.createEvent({name,round:nvRound,round_seconds:secs,season_year:nvYear,hidden:nvPrivate,event_date:nvDate || null},pin);
             const eid=ev?.[0]?.id;
             if(!eid) throw new Error('The competition was not created.');
             made=await db.createClasses(eid,{name,round:nvRound,round_seconds:secs},cats,pin);
@@ -822,6 +827,7 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 const eid=after.find(c=>c.id===created.first_id)?.event_id;
                 made=eid ? after.filter(c=>c.event_id===eid) : [];
                 if(!made.length && nvFill) noteRef.current='Add your roster in Setup.';
+                if (eid && nvDate) await db.setEventDate(eid, nvDate, pin);
             } catch { made=[]; noteRef.current='Add your roster in Setup.'; }
             void refreshFormats();
         }
@@ -906,6 +912,8 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                 if (name !== curComp.name) throw new Error('The name is shared by all linked rounds.');
                 if (curComp.ev_status !== 'setup' && (drop.length || add.length)) throw new Error('Classes can only change in Setup.');
             } else if (name !== curComp.name || eeRound !== curComp.round) await db.updateEvent(eid, { name, round: eeRound, round_seconds: secs }, pin);
+            const wasDate = (curComp.ev_date || curComp.created_at || '').slice(0, 10);
+            if (eeDate && eeDate !== wasDate) await db.setEventDate(eid, eeDate, pin);
             for (const c of drop) await db.deleteComp(c.id, pin);
             if (add.length) await db.createClasses(eid, { name, round: eeRound, round_seconds: secs }, add, pin);
             if (drop.some((c) => c.id === compId)) props.onPick(null);
@@ -1272,6 +1280,10 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
             {curComp && evId && !locked && (
                 <div className="bc-card"><h3 className="bc-h">Edit competition</h3>
                     <input className="bc-input" disabled={!!formatRound} placeholder="Name" value={eeName} onChange={(e) => setEeName(e.target.value)} aria-label="Competition name" />
+                    <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
+                        <span className="bc-muted bc-grow">Competition date</span>
+                        <input className="bc-input" type="date" value={eeDate} onChange={(e) => setEeDate(e.target.value)} aria-label="Competition date" style={{ maxWidth: 176 }} />
+                    </div>
                     {!formatRound && <div className="bc-seg" role="group" aria-label="Round">
                         {['Quali', 'Semi', 'Final'].map((r) => <button type="button" key={r} className={'bc-chip' + (eeRound === r ? ' bc-chip-on' : '')} aria-pressed={eeRound === r} onClick={() => setEeRound(r)}>{r}</button>)}
                     </div>}
@@ -1336,6 +1348,11 @@ function CoachTab(props: { data: ReturnType<typeof useCompData>; images: Record<
                     </div>))}
                 <StageFields format={nvFormat} cats={nvCats} values={nvFormatValues} onChange={setNvFormatValues} />
                 <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
+                    <span className="bc-muted bc-grow">Competition date</span>
+                    <input className="bc-input" type="date" value={nvDate} onChange={(e) => setNvDate(e.target.value)} aria-label="Competition date" style={{ maxWidth: 176 }} />
+                </div>
+                <small className="bc-muted">Shown in the comp lists. Defaults to today; change it for a comp held on another day.</small>
+                <div className="bc-row bc-nowrap" style={{ alignItems: 'center' }}>
                     <span className="bc-muted bc-grow">Season year (for ages)</span>
                     <button type="button" className="bc-mini" onClick={() => setNvYear(nvYear - 1)} aria-label="Previous year">−</button>
                     <b style={{ minWidth: 48, textAlign: 'center' }}>{nvYear}</b>
@@ -1397,7 +1414,7 @@ function ProfileView(props: { personId: string; comps: Comp[]; pin: string; onBa
                     const row = computeRanking(as, rs).find((r) => r.athlete.id === e.id);
                     if (row) out.push({ comp: c, rank: row.rank, points: row.points, tops: row.tops, zones: row.zones, flashes: rs.filter((x) => x.athlete_id === e.id && x.top && x.attempts_to_top === 1).length });
                 }
-                out.sort((a, b) => (a.comp.created_at < b.comp.created_at ? -1 : 1));
+                out.sort((a, b) => (compDate(a.comp) < compDate(b.comp) ? -1 : 1));
                 setRows(out);
                 setError('');
             } catch (e) { if (!dead) setError(e instanceof Error ? e.message : String(e)); }
@@ -1435,7 +1452,7 @@ function ProfileView(props: { personId: string; comps: Comp[]; pin: string; onBa
                     {rows.map((r) => (
                         <div className="bc-list-item" key={r.comp.id}>
                             <span className="bc-muted">#{r.rank}</span>
-                            <span className="bc-list-name">{compLabel(r.comp)}<small className="bc-sub">{new Date(r.comp.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span>
+                            <span className="bc-list-name">{compLabel(r.comp)}<small className="bc-sub">{dateOf(compDate(r.comp)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</small></span>
                             <span className="bc-muted">{r.points.toFixed(1)} pts · {r.tops}t {r.zones}z</span>
                         </div>))}
                 </div>

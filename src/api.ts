@@ -29,7 +29,7 @@ export type Group = { id: string; name: string };
 export type GroupMember = { group_id: string; person_id: string };
 export const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 export type Boulder = { id: string; name: string; image_path: string | null; order_index: number };
-export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean; ev_season?: number | null };
+export type Comp = { id: string; name: string; category: string; round: string; is_active: boolean; created_at: string; round_seconds: number; event_id?: string | null; hidden?: boolean; n_athletes?: number; ev_status?: string; ev_hidden?: boolean; ev_season?: number | null; ev_date?: string | null };
 // Results and competition history never show setup or hidden entries.
 export const isPublicComp = (c: Comp) => !c.hidden && !c.ev_hidden && (!c.event_id || c.ev_status === 'live' || c.ev_status === 'past');
 export const seasonOf = (c: { ev_season?: number | null; created_at: string }) => c.ev_season || new Date(c.created_at).getFullYear();
@@ -78,9 +78,17 @@ const cf = (compId: string) => '&comp_id=eq.' + encodeURIComponent(compId);
 
 export const db = {
     comps: async () => {
+        // event_date is optional (005-event-date.sql). Asking for it first, then without it, keeps the app
+        // working whether or not the column has been added yet.
+        const sel = 'comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count),events(status,hidden,season_year';
+        const map = (rows: (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean; season_year?: number | null; event_date?: string | null } | null })[]) =>
+            rows.map((r) => { const { athletes, events, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0, ev_status: events ? events.status : undefined, ev_hidden: events ? !!events.hidden : false, ev_season: events ? events.season_year || null : null, ev_date: events ? events.event_date || null : undefined } as Comp; });
         try {
-            const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count),events(status,hidden,season_year)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean; season_year?: number | null } | null })[];
-            return rows.map((r) => { const { athletes, events, ...c } = r; return { ...c, n_athletes: athletes && athletes[0] ? athletes[0].count : 0, ev_status: events ? events.status : undefined, ev_hidden: events ? !!events.hidden : false, ev_season: events ? events.season_year || null : null } as Comp; });
+            try {
+                return map(await request(sel + ',event_date)&order=created_at.asc') as (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean; season_year?: number | null; event_date?: string | null } | null })[]);
+            } catch {
+                return map(await request(sel + ')&order=created_at.asc') as (Comp & { athletes?: { count: number }[]; events?: { status?: string; hidden?: boolean; season_year?: number | null; event_date?: string | null } | null })[]);
+            }
         } catch {
             try {
                 const rows = (await request('comps?select=id,name,category,round,is_active,created_at,round_seconds,event_id,hidden,athletes(count)&order=created_at.asc')) as (Comp & { athletes?: { count: number }[] })[];
@@ -168,7 +176,7 @@ export const db = {
         }
         return (await request('boulders?select=id,name,image_path,order_index&order=order_index.asc' + cf(compId))) as Boulder[];
     },
-    createEvent: (e: { name: string; round: string; round_seconds: number; season_year?: number; hidden?: boolean }, pin: string) =>
+    createEvent: (e: { name: string; round: string; round_seconds: number; season_year?: number; hidden?: boolean; event_date?: string | null }, pin: string) =>
         request('events', { method: 'POST', body: e, pin, prefer: 'return=representation' }) as Promise<{ id: string }[]>,
     createClasses: (eventId: string, e: { name: string; round: string; round_seconds: number }, cats: string[], pin: string) =>
         request('comps', { method: 'POST', body: cats.map((category) => ({ ...e, category, is_active: false, event_id: eventId })), pin, prefer: 'return=representation' }) as Promise<Comp[]>,
@@ -217,6 +225,7 @@ export const db = {
     setEventLive: (ids: string[], on: boolean, pin: string) => request('comps?id=in.(' + ids.join(',') + ')', { method: 'PATCH', body: { is_active: on }, pin }),
     setEventStatus: (eventId: string, status: string, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { status }, pin }),
     setEventHidden: (eventId: string, hidden: boolean, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { hidden }, pin }),
+    setEventDate: (eventId: string, date: string, pin: string) => request('events?id=eq.' + eventId, { method: 'PATCH', body: { event_date: date }, pin }),
     updateEvent: async (eventId: string, e: { name: string; round: string; round_seconds: number }, pin: string) => {
         await request('events?id=eq.' + eventId, { method: 'PATCH', body: e, pin });
         await request('comps?event_id=eq.' + eventId, { method: 'PATCH', body: e, pin });
